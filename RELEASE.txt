@@ -1,3 +1,13 @@
+Version 9.2.2 (2026-12-05)
+---------------------------
+- Устина's places (the owner, 2026-12-05: her grandmother's stroke;
+  on 2026-12-08 Устина takes her home to Буркут, a near-empty Hutsul
+  village up the Black Cheremosh, to care for her): her TOML gains
+  [places.road] and [places.burkut] (no Lviv news there), so her story's
+  moves can name them — her weather, her photos' city and her news follow
+  her there; her panel role follows (the roster test pins it).
+- The storyline itself is in her private canon, synced by the deploy.
+
 Version 9.2.1 (2026-11-19)
 ---------------------------
 - An Agora reply never says again what was already said (the owner,
