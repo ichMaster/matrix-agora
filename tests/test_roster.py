@@ -465,7 +465,7 @@ def test_ustyna_is_a_second_companion_with_every_one_of_kiras_capabilities_in_th
     assert named("Устю, як ти?", roster.values()) == [ustyna]
     assert ustyna.capabilities == kira.capabilities | {"photos_fal"} and kira.play == ""  # v6.5: hers alone
     assert {"устина", "устино", "устю", "ustyna"} <= set(ustyna.name_forms)
-    assert ustyna.panel == {"name": "Ustyna", "role": "neuroscientist, 22, Lviv", "pronoun": "she"}
+    assert ustyna.panel == {"name": "Ustyna", "role": "22, caring for her grandmother in Burkut", "pronoun": "she"}
 
 
 def test_a_person_not_yet_in_the_room_takes_no_turn_and_no_one_addresses_her(tmp_path):

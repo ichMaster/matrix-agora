@@ -71,7 +71,22 @@ lat = 49.84
 lon = 24.03
 news = true
 
+# the owner, 2026-12-05: her grandmother's stroke — on 2026-12-08 Устина takes her home to Буркут, a near-empty Hutsul
+# village up the Black Cheremosh, to care for her; the moves are her life story's (`### Місця`); there Lviv's news
+# no longer touch her life
+[places.road]
+name = "у дорозі зі Львова до Буркута"
+name_en = "on the road from Lviv to the Carpathian mountains"
+tz = "Europe/Kyiv"
+
+[places.burkut]
+name = "Буркут, гуцульське село у верхів'ї Чорного Черемошу, Верховинщина"
+name_en = "Burkut, a remote Hutsul village in the Carpathian mountains, Ukraine"
+tz = "Europe/Kyiv"
+lat = 47.94
+lon = 24.70
+
 [panel]                  # shown by the panel only — never part of a prompt
 name = "Ustyna"
-role = "neuroscientist, 22, Lviv"
+role = "22, caring for her grandmother in Burkut"
 pronoun = "she"
