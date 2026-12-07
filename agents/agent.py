@@ -591,9 +591,11 @@ class Agent:
             self.switch = SwitchedResponder(
                 lambda: live_value(cfg.memory_file.parent, cfg.localpart, "ANSWER_MODEL", os.environ),
                 self._answer_responders(openai_key, sonnet_key), self.responder, silent=_silent,
-                agora_on_base=lambda: bool(agora_model))
+                agora_on_base=lambda: bool(agora_model), nudge_on_base=lambda: bool(self.nudge_model()))
             if isinstance(self.llm, GeminiClient) and agora_model:
                 self.llm.agora_model = agora_model
+            if isinstance(self.llm, GeminiClient):  # 9.2.3 (C2): writing first on its own model, a live switch
+                self.llm.nudge_model = self.nudge_model
             self.responder = self.switch
             if isinstance(self.llm, GeminiClient):  # v7.6 (AGORA-262): her own recall, in `lumi` mode
                 self.llm.tools_for = self._memory_tools
@@ -1964,6 +1966,16 @@ class Agent:
         except Exception as exc:  # noqa: BLE001
             log.error("scan: the softened spans were not read (%s)", type(exc).__name__)
             return set()
+
+    def nudge_model(self) -> str:
+        """9.2.3 (C2 of docs/companions-cost-2026-12.md; the owner, 2026-12-07: «виконай з документу всі
+        рекомендації») — the Gemini model of the lines she writes first (`PRIVATE_NUDGE_MODEL`, a live switch read at
+        each one), or "" — as her answers. A settings file that cannot be read is ""."""
+        try:
+            return live_value(self.memory_file.parent, self.cfg.localpart, "PRIVATE_NUDGE_MODEL", os.environ).strip()
+        except Exception:
+            log.exception("nudge model: the setting was not read")
+            return ""
 
     def memory_mode(self) -> str:
         """v7.6 (AGORA-260) — her memory's shape now (`MEMORY_MODE`, a live switch read at each use): `layered`, or

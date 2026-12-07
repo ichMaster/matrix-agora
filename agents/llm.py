@@ -31,7 +31,8 @@ MODEL = "gemini-2.5-flash"  # the default; `GEMINI_MODEL` overrides it (v4.7: tu
 DIGEST_MODEL = "gemini-3.1-pro-preview"  # v5.1: Hermes's digests and answers — Lumi's verified id, with thinking
 THINK_MAX_TOKENS = 16384  # the cap counts the thinking too: room for it and a ~1,500-character digest
 # v5.8 — models that refuse a zero thinking budget: an answer on one of them goes through the thinking path
-THINKING_MODELS = frozenset({"gemini-3.1-pro-preview"})
+THINKING_MODELS = frozenset({"gemini-3.1-pro-preview",
+                             "gemini-3-flash-preview"})  # 9.2.3: writing first (`PRIVATE_NUDGE_MODEL`), at a level
 REPLY_TIMEOUT_S = 90  # v5.25 (the owner, 2026-11-04): an answer's call, at most so long
 REPLY_TRIES = 2       # … tried once more when it hangs
 # 2026-11-10 (the owner: «роби»): a thinking call (a summary, a digest) hung for hours on Pro and held up her idle
@@ -110,6 +111,24 @@ class GeminiClient:
         self.tools_for: Callable[[str], Any] | None = None
         # 7.6 (the owner, 2026-11-15): her Agora replies on a model of their own (`AGORA_REPLY_MODEL`; None: as hers)
         self.agora_model: str | None = None
+        # 9.2.3 (C2 of docs/companions-cost-2026-12.md): the lines she writes first on a model of their own
+        # (`PRIVATE_NUDGE_MODEL`, a live switch read at each one; None or "": as her answers)
+        self.nudge_model: Callable[[], str | None] | None = None
+
+    def model_for(self, kind: str) -> str:
+        """The model an answer of `kind` runs on: Agora's own (7.6), the lines written first's own (9.2.3), else her
+        reply model. A switch that cannot be read is unset."""
+        if kind == "reply" and self.agora_model:
+            return self.agora_model
+        if kind == "private_nudge" and self.nudge_model is not None:
+            try:
+                own = (self.nudge_model() or "").strip()
+            except Exception:
+                log.exception("nudge model: not read")
+                own = ""
+            if own:
+                return own
+        return self.reply_model
 
     @property
     def client(self):
@@ -228,7 +247,7 @@ class GeminiClient:
         LAST_BLOCK.set(None)
         split = split_prompt(system_instruction, PROMPT_SLOW.get()) if kind in ANSWER_KINDS else None
         lines = transcript.split("\n") if transcript else []
-        reply_model = self.agora_model if kind == "reply" and self.agora_model else self.reply_model  # 7.6: Agora's
+        reply_model = self.model_for(kind)  # 7.6: Agora's own; 9.2.3: the lines written first's own
         if reply_model not in THINKING_MODELS:
             if split is not None:
                 system_instruction, transcript = split[0], _joined(lines, split[1])
@@ -236,7 +255,10 @@ class GeminiClient:
                                        refusal=True)  # v5.13: an answer — a refusal in it is a block
         model = reply_model
         tools = self._tools(kind)  # v7.6 (AGORA-262): her own recall, in `lumi` mode
-        cached = await self._cache_for(kind, model, split[0], lines, tools) if split is not None else None
+        # 9.2.3: a line written first on a model of its own never makes or reads her cache — it holds her answers'
+        # model, and a cache is the model's own
+        cached = (await self._cache_for(kind, model, split[0], lines, tools)
+                  if split is not None and model == self.reply_model else None)
         if split is not None:
             system_instruction, transcript = split[0], _joined(lines[cached[1]:] if cached else lines, split[1])
         # with the cache the tools are its own (a request with `cached_content` may carry none)

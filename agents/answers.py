@@ -34,11 +34,15 @@ class SwitchedResponder:
 
     def __init__(self, choice: Callable[[], str], responders: Mapping[str, Responder], base: Responder,
                  mono: Callable[[], float] = time.monotonic, silent: Callable[[str], None] | None = None,
-                 agora_on_base: Callable[[], bool] | None = None) -> None:
+                 agora_on_base: Callable[[], bool] | None = None,
+                 nudge_on_base: Callable[[], bool] | None = None) -> None:
         self._choice = choice
         # 7.6 (the owner, 2026-11-15: «зробити щоб Кіра і Устина відповідали в Агорі на 2.5 флеш»): her Agora replies
         # on Gemini whatever the switch, when her own Agora model is set (`AGORA_REPLY_MODEL`)
         self._agora_on_base = agora_on_base
+        # 9.2.3 (C2 of docs/companions-cost-2026-12.md): the lines she writes first on Gemini whatever the switch,
+        # when their own model is set (`PRIVATE_NUDGE_MODEL`, read at each one)
+        self._nudge_on_base = nudge_on_base
         self._silent = silent  # code review v7.4 #5: the agent's silence reason, for the owner's ⚙️ line
         self.responders = dict(responders)
         self.base = base
@@ -66,6 +70,10 @@ class SwitchedResponder:
             LAST_SERVED.set("gemini")
             LAST_BLOCK.set(None)
             return await self.base.respond(turn)  # 7.6: Agora on her own Gemini model
+        if turn.kind == "private_nudge" and self._nudge_on_base is not None and self._nudge_on_base():
+            LAST_SERVED.set("gemini")
+            LAST_BLOCK.set(None)
+            return await self.base.respond(turn)  # 9.2.3: writing first on its own Gemini model
         name = self.chosen()
         LAST_SERVED.set(ENGINE_OF[name])  # the client's own fallback at a limit says `gemini` in its turn
         LAST_BLOCK.set(None)

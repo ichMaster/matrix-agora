@@ -262,6 +262,12 @@ SCHEMA: tuple[Setting, ...] = (
     _s("AGORA_REPLY_MODEL", "choice", "", "model", "cap:private", None,
        "Модель її відповідей в Агорі (порожньо — та сама, що з Ich)", choices=("", "gemini-2.5-flash",
                                                                            "gemini-2.5-flash-lite")),
+    # 9.2.3 (C2 of docs/companions-cost-2026-12.md; the owner, 2026-12-07: «виконай з документу всі рекомендації»):
+    # the lines she writes first on a Gemini model of their own, whatever `ANSWER_MODEL` (empty: as her answers) — a
+    # live switch: her next line written first takes it
+    _s("PRIVATE_NUDGE_MODEL", "choice", "", "switches", "cap:private", None,
+       "Модель повідомлень, які вона пише першою (порожньо — та сама, що її відповіді)",
+       choices=("", "gemini-3-flash-preview")),
     _s("VOICE_MESSAGES", "choice", "on", "switches", "cap:voice", None,
        "Голосові повідомлення (off — усе текстом)", choices=("on", "off")),
     _s("MEMORY_MODE", "choice", "layered", "switches", "cap:private", None,
@@ -376,7 +382,8 @@ BY_NAME: dict[str, Setting] = {s.name: s for s in SCHEMA}
 # nobody; only agent settings, never applied at the start
 LIVE = frozenset({"TRACE_CALLS", "FALLBACK_ROUTE", "ANSWER_MODEL",  # v7.4: her answers' model
                   "MEMORY_MODE",  # v7.6: her memory's shape
-                  "VOICE_MESSAGES"})  # 7.6: her voice messages
+                  "VOICE_MESSAGES",  # 7.6: her voice messages
+                  "PRIVATE_NUDGE_MODEL"})  # 9.2.3: the model of the lines she writes first
 # the groups in their order, for a service's card and for an agent's tab
 SERVICE_GROUPS = (("turns", "Room & turns"), ("moves", "Ада і Бруно: ходи"), ("cat", "Кіт у кімнаті"),
                   ("claude", "Клод у кімнаті"), ("hermes", "Гермес"), ("lili", "Лілі в кімнаті"),
