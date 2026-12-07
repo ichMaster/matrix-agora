@@ -1,3 +1,14 @@
+Version 9.2.3 (2026-12-07)
+---------------------------
+- In lumi mode her talk is summarized by the day alone: no hourly
+  summary or check on 3.1 Pro, a day as soon as it is over (C1 of
+  docs/companions-cost-2026-12.md; the owner, 2026-12-07: «виконай з
+  документу всі рекомендації»).
+- PRIVATE_NUDGE_MODEL, a companion's live switch: the lines she writes
+  first on gemini-3-flash-preview, never making or reading her cache (C2).
+- 3 Flash's price in PRICE_MODELS for Analytics (code review #1).
+- The cost document of December 2026 and the 9.2.3 code review.
+
 Version 9.2.2 (2026-12-05)
 ---------------------------
 - Устина's places (the owner, 2026-12-05: her grandmother's stroke;
