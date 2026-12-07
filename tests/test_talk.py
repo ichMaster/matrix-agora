@@ -51,6 +51,20 @@ def test_the_bands_three_days_by_the_hour_then_days_to_seven_oldest_first_and_no
     assert not any(level in ("4h", "week") for level, _, _ in due)
 
 
+def test_without_hours_a_day_is_due_as_soon_as_it_is_over_and_no_hour_ever():
+    """9.2.3 (C1 of docs/companions-cost-2026-12.md): her `lumi` memory writes no hour — a day is due once it is over,
+    within `day_days`, never one held or not over; the hours' band is empty whatever `hour_days`."""
+    now = ms(2026, 11, 5, 0, 30)                                         # just past midnight
+    lines = [ms(2026, 10, 27, 10), ms(2026, 11, 2, 9), ms(2026, 11, 3, 13), ms(2026, 11, 4, 9, 5),
+             ms(2026, 11, 4, 23, 50), ms(2026, 11, 5, 0, 10)]
+    due = periods_due(now, TZ, lines, {("day", ms(2026, 11, 2))}, hour_days=3, day_days=7, levels=("day",))
+    assert due == [("day", ms(2026, 11, 3), ms(2026, 11, 4)),            # 11-02 held, 10-27 older than 7 days
+                   ("day", ms(2026, 11, 4), ms(2026, 11, 5))]            # yesterday, right after midnight; today waits
+    assert periods_due(now, TZ, lines, set(), 3, 7, levels=("day",)) == \
+        [("day", ms(2026, 11, 2), ms(2026, 11, 3))] + due
+    assert periods_due(now, TZ, [ms(2026, 11, 5, 0, 10)], set(), 3, 7, levels=("day",)) == []
+
+
 def test_the_talk_table_lives_beside_the_lines_and_a_row_is_written_once(tmp_path):
     path = tmp_path / "kira.archive.db"
     first = Archive(path)

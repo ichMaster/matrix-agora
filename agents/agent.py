@@ -352,6 +352,7 @@ from agents.speech import speakers_month_chars, voice_due, voice_message, voicea
 from agents.style import FILLERS, style_line
 from agents.talk import (
     FINER,
+    LEVELS,
     TALK_CALLS_MAX,
     TALK_CHECK_MS,
     TALK_FAILS_MAX,
@@ -4388,10 +4389,13 @@ class Agent:
     async def _talk_tick(self) -> None:
         rows = self.archive.talk_rows()
         held = {(r.level, r.start_ms) for r in rows}
+        lumi = self.memory_mode() == "lumi"
+        # 9.2.3 (C1, the owner, 2026-12-07: «виконай з документу всі рекомендації»): in `lumi` mode her prompt shows
+        # no hour, so no hour is written — a day once, as soon as it is over, from its lines (or its hours of before)
         due = periods_due(self.clock(), self.tz, self.archive.private_open_times(), held, self.talk_hour_days,
-                          self.talk_day_days)
+                          self.talk_day_days, ("day",) if lumi else LEVELS)
         if not due:
-            if self.memory_mode() == "lumi":  # v7.6 (AGORA-261): once her summaries are written, her gists
+            if lumi:  # v7.6 (AGORA-261): once her summaries are written, her gists
                 await self._gist_tick(rows)
             return
         level, start, end = due[0]

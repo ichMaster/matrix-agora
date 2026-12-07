@@ -45,7 +45,7 @@ def period_of(level: str, ts_ms: int, tz: str) -> tuple[int, int]:
 
 
 def periods_due(now_ms: int, tz: str, open_times: list[int], held: set[tuple[str, int]], hour_days: int,
-                day_days: int) -> list[tuple[str, int, int]]:
+                day_days: int, levels: tuple[str, ...] = LEVELS) -> list[tuple[str, int, int]]:
     """The periods to summarize, oldest first, as (level, start_ms, end_ms): each holds at least one line open to
     Gemini (`open_times`), is over, and is not `held` ((level, start_ms) already written).
     - `hour`: starting within the last `hour_days` days, or earlier in a day not yet past the band (code review v5.23
@@ -53,12 +53,16 @@ def periods_due(now_ms: int, tz: str, open_times: list[int], held: set[tuple[str
     - `day` (v5.23): ended before the hours' band and within the last `day_days` days;
     - nothing older (v5.23: her recall brings it back).
     v5.27: a `day` that overlaps a `day` already written by more than two hours (one written in another zone, before
-    a move) is held — a DST day's neighbour overlaps it by an hour at most."""
+    a move) is held — a DST day's neighbour overlaps it by an hour at most.
+    9.2.3 (C1 of docs/companions-cost-2026-12.md): `levels` without `hour` — her `lumi` memory, whose prompt shows
+    no hour — writes no hour, and a day is due as soon as it is over (the hours' band is empty)."""
+    if "hour" not in levels:
+        hour_days = 0
     hour_cut, day_cut = now_ms - hour_days * DAY_MS, now_ms - day_days * DAY_MS
     held_days = [s for lv, s in held if lv == "day"]
     due: dict[tuple[str, int], int] = {}
     for ts in open_times:
-        for level in LEVELS:
+        for level in levels:
             start, end = period_of(level, ts, tz)
             if (level, start) in held or (level, start) in due or end > now_ms:
                 continue

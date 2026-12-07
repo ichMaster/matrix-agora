@@ -207,3 +207,28 @@ def test_a_week_whose_day_gists_are_all_empty_is_empty_with_no_call(tmp_path, mo
     [week] = [r for r in agent.archive.talk_rows() if r.level == "gist_week"]
     assert week.text == "" and not [f for f in agent.llm.folds if f["kind"] == "talk_gist"]
 
+
+
+def test_in_lumi_no_hour_is_written_a_day_once_it_is_over_from_its_lines_then_its_gist(tmp_path, monkeypatch):
+    """9.2.3 (C1 of docs/companions-cost-2026-12.md; the owner, 2026-12-07: «виконай з документу всі рекомендації»):
+    in `lumi` mode her talk is summarized by the day alone — yesterday's from its lines, today's not yet — and its gist
+    follows; `layered` writes the hours as before."""
+    from tests.test_lumi_memory import seeded
+
+    class Thinker(Folder):
+        async def think(self, contents, system_instruction, model="", max_output_tokens=0, kind="", level=None):
+            self.folds.append({"contents": contents, "system": system_instruction, "kind": kind, "model": model})
+            return f"Пам'ятаю {contents.count(chr(10))} речей."
+
+    agent = talker(tmp_path, monkeypatch, Thinker())
+    seeded(agent)                                                           # yesterday 20–22, today 09:00–09:07
+    drain(agent)
+    held = {(r.level, r.start_ms) for r in agent.archive.talk_rows()}
+    assert ("day", day(2026, 11, 13)[0]) in held and ("day", day(2026, 11, 14)[0]) not in held
+    assert not any(level == "hour" for level, _ in held)
+    assert ("gist_day", day(2026, 11, 13)[0]) in held
+    summaries = [f for f in agent.llm.folds if f["kind"] == "talk_summary"]
+    assert len(summaries) == 1 and summaries[0]["contents"].startswith("Розмова:")   # from the lines
+    monkeypatch.setenv("MEMORY_MODE", "layered")
+    drain(agent)
+    assert any(r.level == "hour" for r in agent.archive.talk_rows())        # layered: the hours as before
