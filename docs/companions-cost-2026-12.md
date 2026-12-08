@@ -273,9 +273,9 @@ You left this at 0 on 11-19 as your lever.
 Media then remain the largest part. The clips ($1.02 each on Omni Flash at 720p, its lowest resolution) and the
 photos have no cheaper path in the code today, other than S3.
 
-## Ahead: v10
+## Ahead: v11
 
-v10 (the companions' inner life) adds her state, feelings and open threads to every answer. To keep this bill:
+v11 (the companions' inner life; v10 until 2026-12-08, when the Theatre moved before it) adds her state, feelings and open threads to every answer. To keep this bill:
 - run its updates in the background on Flash;
 - put its text in the cached start wherever it changes at most once an hour.
 

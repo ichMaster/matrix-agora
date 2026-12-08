@@ -1,6 +1,6 @@
 # Roadmap — matrix-agora
 
-Thirteen self-contained versions, built in order: **v0** Platform (homeserver, server deploy, client, accounts, echo bot) → **v1** Conversation (Gemini replies, three-way turn-taking) → **v2** Persona & memory (canons, session memory, world awareness) → **v3** Operations (token accounting, agent images + CI/CD with server deployment, the panel — viewing, then control) → **v4** Ensemble (agent types and N-agent turn-taking; then the cat and Claude, each in two steps; the personas' curiosity; the agents' settings in the panel) → **v5** Voice (Hermes's voice digests for the owner; the agents hear voice messages, then answer in voice; Кіра's private chat, in Telegram too, her memory of messages and facts, her voice with emotion, her mood of the day, the events of her life, her reading and thoughts, and a backup model for her private chat when Gemini blocks) → **v6** Устина, a second companion (Кіра's code with her own name, canon, life, face and voice: her first version, the code, then her, then Agora meets her, then her photos on fal.ai) → **v7** Claude for everyone (every agent on the owner's subscription: the engine, then the room, then Кіра, then Устина) → **v8** Лілі (the Lumi bridge: when named, then under the full rules) → **v9** Time and her plans (a time on every memory and plan; Кіра's and Устина's own checklist) → **v10** The companions' inner life (Кіра's and Устина's state and voice, their feelings and behaviour, anticipation) → **v11** Applications (the panel's System and Applications; Telegram as an application) → **v12** Theatre (plays on the Stage, recorded by Hermes). Phases inside a version are numbered `vA.B` (A = version, B = phase). Each phase lists a **Goal**, a short description, a **Tasks** list, a **Definition of Done (DoD)**, and the **Tests** that encode its DoD (see [ARCHITECTURE.md](ARCHITECTURE.md) §Testing and CI). Phases are built strictly in file order; each one builds on the previous one's real, released code.
+Thirteen self-contained versions, built in order: **v0** Platform (homeserver, server deploy, client, accounts, echo bot) → **v1** Conversation (Gemini replies, three-way turn-taking) → **v2** Persona & memory (canons, session memory, world awareness) → **v3** Operations (token accounting, agent images + CI/CD with server deployment, the panel — viewing, then control) → **v4** Ensemble (agent types and N-agent turn-taking; then the cat and Claude, each in two steps; the personas' curiosity; the agents' settings in the panel) → **v5** Voice (Hermes's voice digests for the owner; the agents hear voice messages, then answer in voice; Кіра's private chat, in Telegram too, her memory of messages and facts, her voice with emotion, her mood of the day, the events of her life, her reading and thoughts, and a backup model for her private chat when Gemini blocks) → **v6** Устина, a second companion (Кіра's code with her own name, canon, life, face and voice: her first version, the code, then her, then Agora meets her, then her photos on fal.ai) → **v7** Claude for everyone (every agent on the owner's subscription: the engine, then the room, then Кіра, then Устина) → **v8** Лілі (the Lumi bridge: when named, then under the full rules) → **v9** Time and her plans (a time on every memory and plan; Кіра's and Устина's own checklist) → **v10** Theatre (plays on the Stage, recorded by Hermes) → **v11** The companions' inner life (Кіра's and Устина's state and voice, their feelings and behaviour, anticipation) → **v12** Applications (the panel's System and Applications; Telegram as an application). Phases inside a version are numbered `vA.B` (A = version, B = phase). Each phase lists a **Goal**, a short description, a **Tasks** list, a **Definition of Done (DoD)**, and the **Tests** that encode its DoD (see [ARCHITECTURE.md](ARCHITECTURE.md) §Testing and CI). Phases are built strictly in file order; each one builds on the previous one's real, released code.
 
 **Versioning (`A.B.C`).** `A` = roadmap version (v0→0 … v12→12), `B` = phase within it, `C` = a post-release fix on that phase. Roadmap phase `vA.B` → release `A.B.0`, tag `vA.B.0`; a fix after it bumps `C`. Releases are cut per phase. Never bump a version without explicit confirmation.
 
@@ -33,6 +33,9 @@ and `v6.2.0` on 2026-11-07; v6.3 (her: the face, the voice and the accounts) as 
 `v6.4.0` on 2026-11-08; v6.5 (her photos on fal.ai, by the owner's `/photos`) as `v6.5.0` on 2026-11-10.
 
 v7 (Claude for everyone, every agent on the owner's subscription) was planned on 2026-11-10, before Лілі (the owner: «заведи нову версію перед 7»).
+
+On 2026-12-08 the Theatre moved before the companions' inner life (the owner: «перенеси версію 12 перед 10»): the Theatre v10,
+the companions' inner life v11, Applications v12.
 
 Then come v6–v12 in order. Other further work (the
 deferred backlog items in the code-review docs, new simulations) needs new phases.
@@ -102,12 +105,12 @@ deferred backlog items in the code-review docs, new simulations) needs new phase
 | v8.3 | Лілі speaks when she wants | ✅ completed | `v8.3.0` (2026-11-16) |
 | v9.1 | When it was: a time on every memory and every plan (Кіра and Устина) | ✅ completed | `v9.1.0` (2026-11-18) |
 | v9.2 | Her checklist: what she plans herself, and what is done (Кіра and Устина) | ✅ completed | `v9.2.0` (2026-11-19) |
-| v10.1 | The moment and the day: her state and her voice (Кіра and Устина) | ⏳ planned | — |
-| v10.2 | Feelings, open threads and her behaviour (Кіра and Устина) | ⏳ planned | — |
-| v10.3 | Anticipation and strong memories (Кіра and Устина) | ⏳ planned | — |
-| v11.1 | System and Applications: the panel's new shape | ⏳ planned | — |
-| v11.2 | Telegram as an application: Кіра connected | ⏳ planned | — |
-| v12.x | Theatre: plays on the Stage (phases from features/radio-theatre.md) | ⏳ planned | — |
+| v10.x | Theatre: plays on the Stage (phases from features/radio-theatre.md) | ⏳ planned | — |
+| v11.1 | The moment and the day: her state and her voice (Кіра and Устина) | ⏳ planned | — |
+| v11.2 | Feelings, open threads and her behaviour (Кіра and Устина) | ⏳ planned | — |
+| v11.3 | Anticipation and strong memories (Кіра and Устина) | ⏳ planned | — |
+| v12.1 | System and Applications: the panel's new shape | ⏳ planned | — |
+| v12.2 | Telegram as an application: Кіра connected | ⏳ planned | — |
 
 ## v0 — Platform: homeserver, server deploy, client, accounts, echo bot
 
@@ -1432,7 +1435,7 @@ day, in Agora and alone with the owner.
 - **The mood is the cat's mechanism, for a person**: the horoscope (natal chart and the day's real sky) with the
   biorhythms laid over it.
 - **The real Lviv weather** goes into the reading.
-- **Кіра only, for now**: every part of v5.10–v5.15 and v11 (v9 since 2026-11-17, for Устина too; v10 since 2026-11-18) is switched on for her alone, in her TOML; the other persons get
+- **Кіра only, for now**: every part of v5.10–v5.15 and v11 (v9 since 2026-11-17, for Устина too; v10 since 2026-11-18; v11 since 2026-12-08) is switched on for her alone, in her TOML; the other persons get
   none of it until the owner decides otherwise.
 - The design is in [features/voice-emotion.md](features/voice-emotion.md) §Her emotional life. Read it before
   generating the issues.
@@ -3476,7 +3479,7 @@ something of her own now and then, what she said was heard, and no one-time arra
   in other words each time (звіти, таски, мітинги, дедлайни; вилазка, гора, Замок, зустріч), so no count of words or
   stems finds it.
 - **Лілі's advice**, which the owner brought («що ти думаєш про цю пораду»): what she said was heard; tiredness of her
-  own idea; desire that fades. The first is a line of her private brief here; the third is v10.2's.
+  own idea; desire that fades. The first is a line of her private brief here; the third is v11.2's.
 
 **Owner decisions** (2026-11-04):
 - **Why** («глянь знову, далі є відчуття гіперфіксації»): after AGORA-196 her endings varied, but the same two themes,
@@ -3485,7 +3488,7 @@ something of her own now and then, what she said was heard, and no one-time arra
   facts about him were that evening's meeting.
 - **Лілі's advice**, which the owner brought («що ти думаєш про цю пораду»): what she said was heard; tiredness of her
   own idea; desire that fades. The first becomes a line of her private brief; the second is the theme named by Flash
-  (to come, at the owner's word); the third is v10.2's.
+  (to come, at the owner's word); the third is v11.2's.
 - **Confirmed** («2-4 підтверджую»):
   - about one answer in three also brings something of her own, from her day, not from their talk;
   - one-time arrangements and meetings are not facts: the extraction's prompt says so, and a fact that says a day's
@@ -3579,7 +3582,7 @@ something of her own now and then, what she said was heard, and no one-time arra
 
 **Not in this phase:**
 - a ban on a theme or a pause (the owner refused both);
-- desire that fades with no answer (v10.2);
+- desire that fades with no answer (v11.2);
 - the 8 one-time facts held (the change is for new facts).
 
 ### v5.26 — The backup's own canon: Кіра open to explicit scenes on NovelAI
@@ -4373,7 +4376,7 @@ the parts of a prompt in both modes.
 Лілі — Lumi's prod brain — joins the room through a bridge that is one of our agents: first when named, then under
 the full turn rules. Moved from v4.8–v4.9 by the owner on 2026-10-13, after the voice of v5; to v8 on 2026-10-25, after
 Applications and the Theatre; and back to v6 on 2026-10-26, before them (the owner's order: Лілі v6, Applications v7, Кіра's inner life v8, the Theatre v9). On 2026-11-05 she moved to v7, after Кіра's inner life (the owner: «постав фазу 8 перед 6»; Кіра's inner life v6, Лілі v7, Applications v8, the Theatre v9). Later the same day she became v6 again, once Кіра's inner life moved to the end (the owner: «перестав фазу 6 на самий кінеь роадмапи»; Лілі v6, Applications v7, the Theatre v8, Кіра's inner life v9). On 2026-11-07 she became v7, after a second companion (the owner: «заплануй як повністю нову версію пілся 5»; the second companion v6, Лілі v7, Applications v8, the Theatre v9, Кіра's inner life v10). On 2026-11-10 she became v8, after every agent moved to Claude as v7 (the owner: «заведи нову версію перед 7»; Claude v7, Лілі v8, Applications v9, the Theatre v10, Кіра's inner life v11).
-She is built in today's panel as an agent of the type `bridge`; v11 then places her in its model as an
+She is built in today's panel as an agent of the type `bridge`; v12 then places her in its model as an
 **external** agent under System → Agents, connected to Agora in the `room` context (applications.md §Лілі).
 
 **Re-planned on 2026-11-15** (the owner, after a review of Lumi 2.12.3: «я б запропонував С і записав би це в роудмапі
@@ -4526,7 +4529,7 @@ conversation. Depends on: the Lumi version above in prod; v4.1 (v4.2 for the sco
 - **Usage:** a line per turn from Lumi's `stats` (`model`, `input_tokens`, `output_tokens`, `latency_ms`) — `engine`
   `lumi`, a service of its own in Analytics, never added to matrix-agora's own Gemini spend: Lumi's ledgers record the
   same calls with `channel: "agora"` (its v3, L5); `observe` costs no model call and writes no line.
-- **Лілі's panel card** (an agent card in today's panel, type `bridge`; v11 moves it under System → Agents as
+- **Лілі's panel card** (an agent card in today's panel, type `bridge`; v12 moves it under System → Agents as
   `external`): Lumi's reachability (`/v1/health`), the last turn's outcome and the lines observed today from
   `state/lili.bridge.json`; never her `thinking`, mood or replies; her token rows as above; no memory tabs, no Forget.
 - **Contracts (ARCHITECTURE, in the issues that build them):** the bridge's protocol (observe, turn, retract, what is
@@ -4630,7 +4633,7 @@ offer never acked; `"agora": 1` → no initiative; the usage line; the card.
 **Status:** ✅ completed — v9.1.0 and v9.2.0 released (2026-11-18/19).
 
 Planned by the owner on 2026-11-18, before the companions' inner life, which became v10 (Applications v11, the Theatre
-v12): «всі спогади мають мати мітку часу щоб було відомо що відбулось 6 год тому а що 12 а що вчора а що місяць тому.
+v12; on 2026-12-08 the Theatre v10, the companions' inner life v11, Applications v12): «всі спогади мають мати мітку часу щоб було відомо що відбулось 6 год тому а що 12 а що вчора а що місяць тому.
 Давати їй дати але гвоорити вона має як зараз не з датами. Також має бути чекліст що вже виконалось а що ні. Також я б
 хотів що б вона могла щось спланувати сама (можливо дати їй тули для цього) це буде як правило в ході розмов зі мною.
 І щоб вона могла позначити це виконано чи ні, бо зараз вона читає це в переписці і думає що подія виконана хоча такого
@@ -4645,7 +4648,7 @@ v12): «всі спогади мають мати мітку часу щоб б�
   - her own checklist: what she plans herself, mostly in her talks with the owner, and what is done and what is not
     (v9.2).
 
-For Кіра and Устина, each by her own TOML; the other persons keep their labels. v10 builds on it: its open threads carry
+For Кіра and Устина, each by her own TOML; the other persons keep their labels. v11 builds on it: its open threads carry
 v9.1's time, and its anticipation reads v9.2's due items. Depends on: v7.5 (the prompt for the cache) and v7.6 (her own
 recall by function calling).
 
@@ -4800,26 +4803,39 @@ one stays, and code counts a slip.
 - the log stays append-only;
 - the panel's status action is validated and needs the Bearer token.
 
-**Not in this phase:** feelings about an item (v10.2); anticipation of a due item (v10.3).
+**Not in this phase:** feelings about an item (v11.2); anticipation of a due item (v11.3).
 
-## v10 — The companions' inner life: Кіра's and Устина's state, feelings and what they wait for
+## v10 — Theatre: plays on the Stage
 
 **Status:** ⏳ planned.
 
-The owner, 2026-10-26: the last three phases of her emotional life become a version of their own, v8 (Лілі v6, Applications v7, Кіра's inner life v8, the Theatre v9). On 2026-11-05 it moved before Лілі and became v6 (the owner: «постав фазу 8 перед 6»; Кіра's inner life v6, Лілі v7, Applications v8, the Theatre v9). Later the same day it moved to the very end and became v9 (the owner: «перестав фазу 6 на самий кінеь роадмапи»; Лілі v6, Applications v7, the Theatre v8, Кіра's inner life v9). On 2026-11-07 it became v10, after a second companion became v6 (the owner: «заплануй як повністю нову версію пілся 5»). On 2026-11-10 it became v11, after every agent moved to Claude as v7 (the owner: «заведи нову версію перед 7»). On 2026-11-17 it became v9, before Applications and the Theatre, and for Устина too (the owner: «перестав версію 11 на 9 і додай що це також для Устини і Кіри»). On 2026-11-18 it became v10, after time and her plans became v9 (the owner: «додай це як версію»).
+The owner, 2026-10-25: the radio theatre is v7 (v9 since 2026-10-26: Лілі v6, Applications v7, Кіра's inner life v8, the Theatre v9; from 2026-11-05 Кіра's inner life v6, Лілі v7, Applications v8; v8 later that day, once Кіра's inner life moved to the end: Лілі v6, Applications v7, the Theatre v8, Кіра's inner life v9; v9 again on 2026-11-07, after a second companion became v6; v10 on 2026-11-10, after every agent moved to Claude as v7; v11 on 2026-11-17, after the companions' inner life moved to v9; v12 on 2026-11-18, after time and her plans became v9; v10 on 2026-12-08, before the companions' inner life and Applications, the owner: «перенеси версію 12 перед 10»). The members of Agora perform audio plays together in a second room,
+the Stage, and Hermes records each play into one file. The design, its phases and its open questions are in the
+draft [features/radio-theatre.md](features/radio-theatre.md) (Ukrainian copy: `radio-theatre-UA.md`). Its phases
+are written into this file once its open questions are closed. Its first proposed phase, the three new personas,
+shipped as v5.5. Depends on: v5.4 (the Agora recording). Until 2026-12-08 it came after Applications and the Stage was to be a
+second room of the Agora application; it now comes first, so the Stage is built in today's model, a second
+room of the Agora simulation (`simulations.toml` endpoints gain `stage`), as the draft designs it, and v12
+(Applications) then lists it as Agora's `stage` context.
+
+## v11 — The companions' inner life: Кіра's and Устина's state, feelings and what they wait for
+
+**Status:** ⏳ planned.
+
+The owner, 2026-10-26: the last three phases of her emotional life become a version of their own, v8 (Лілі v6, Applications v7, Кіра's inner life v8, the Theatre v9). On 2026-11-05 it moved before Лілі and became v6 (the owner: «постав фазу 8 перед 6»; Кіра's inner life v6, Лілі v7, Applications v8, the Theatre v9). Later the same day it moved to the very end and became v9 (the owner: «перестав фазу 6 на самий кінеь роадмапи»; Лілі v6, Applications v7, the Theatre v8, Кіра's inner life v9). On 2026-11-07 it became v10, after a second companion became v6 (the owner: «заплануй як повністю нову версію пілся 5»). On 2026-11-10 it became v11, after every agent moved to Claude as v7 (the owner: «заведи нову версію перед 7»). On 2026-11-17 it became v9, before Applications and the Theatre, and for Устина too (the owner: «перестав версію 11 на 9 і додай що це також для Устини і Кіри»). On 2026-11-18 it became v10, after time and her plans became v9 (the owner: «додай це як версію»). On 2026-12-08 it became v11, after the Theatre moved before it (the owner: «перенеси версію 12 перед 10»; the Theatre v10, the companions' inner life v11, Applications v12).
 - v5.10–v5.15 give her a mood of the day, the events of her life, her reading and thoughts, and a backup model for her
   private chat.
-- v10 gives each of them, Кіра and Устина:
-  - a state that lasts between replies and moves her voice (v10.1);
-  - feelings toward each person, open threads, and bounded effects on what she does (v10.2);
-  - anticipation and strong memories (v10.3).
+- v11 gives each of them, Кіра and Устина:
+  - a state that lasts between replies and moves her voice (v11.1);
+  - feelings toward each person, open threads, and bounded effects on what she does (v11.2);
+  - anticipation and strong memories (v11.3).
 
 For Кіра and Устина, each by her own TOML (the owner, 2026-11-17: «додай що це також для Устини і
 Кіри»); the other persons get none of it. The design is in [features/voice-emotion.md](features/voice-emotion.md) §Her emotional life;
 read it before generating the issues; it was written for Кіра, and every part of it applies to Устина the same way, by
 her own files. Depends on: v5.10–v5.15, v6 (Устина, on Кіра's code) and v9 (the time of every memory, her checklist).
 
-### v10.1 — The moment and the day: her state and her voice
+### v11.1 — The moment and the day: her state and her voice
 
 **Status:** ⏳ planned.
 
@@ -4858,7 +4874,7 @@ stability and speed, never the model.
 
 **Not in this phase:** feelings toward people; threads; behaviour.
 
-### v10.2 — Feelings, open threads and her behaviour
+### v11.2 — Feelings, open threads and her behaviour
 
 **Status:** ⏳ planned.
 
@@ -4909,7 +4925,7 @@ default, not contradicted: a separate session-end call (kind `feelings`).
 
 **Not in this phase:** anticipation; the weight of memories.
 
-### v10.3 — Anticipation and strong memories
+### v11.3 — Anticipation and strong memories
 
 **Status:** ⏳ planned.
 
@@ -4935,10 +4951,10 @@ day stays with her for months, not only seven days.
 - recall's ranking with the charge;
 - a past memory never rewritten.
 
-**Not in this phase:** the other persons; v5.10–v5.15 are Кіра's (Устина's since v6), and v10 is Кіра's and Устина's (the owner,
+**Not in this phase:** the other persons; v5.10–v5.15 are Кіра's (Устина's since v6), and v11 is Кіра's and Устина's (the owner,
 2026-11-17).
 
-## v11 — Applications: the panel's System and Applications
+## v12 — Applications: the panel's System and Applications
 
 The owner, 2026-10-25: the panel stops being "a simulation and its agents". **Simulations become applications**:
 places where agents meet the owner or each other, each reached over one protocol (Agora today, Telegram next, later
@@ -4950,9 +4966,9 @@ status of its connections so the panel can monitor them; the panel switches a de
 configures it, and the repo declares it; a switched-off connection keeps everything in a buffer and gives the
 backlog one answer; Hermes's contexts are `listens` and `digests`; alerts come later. The design and its decisions
 are in [features/applications.md](features/applications.md) (draft; its open questions closed by the owner on
-2026-10-25); read it before generating the issues. Depends on: v5 (v5.7 for v11.2).
+2026-10-25); read it before generating the issues. It was v11 until 2026-12-08, when the Theatre moved before the companions' inner life (the owner: «перенеси версію 12 перед 10»); so the Stage, the Theatre's second room, comes before it, and v12.1 lists it as the Agora application's `stage` context (applications.md §The Stage). Depends on: v5 (v5.7 for v12.2) and v10 (the Stage).
 
-### v11.1 — System and Applications: the panel's new shape
+### v12.1 — System and Applications: the panel's new shape
 
 **Status:** ⏳ planned.
 
@@ -4965,12 +4981,12 @@ Design: applications.md §The model, §The panel, §Monitoring.
 **Tasks:**
 - **The rename** (the owner: everywhere). "Simulation" becomes "application" throughout: `simulations.toml` → `applications.toml` (the same
   entry shape), `agents/registry.py` and `panel/registry.py`, the agent TOML key `simulation` → `application`
-  (`simulation` still read in v11.1, with a log line naming it), the Dockerfiles' copy, the API
+  (`simulation` still read in v12.1, with a log line naming it), the Dockerfiles' copy, the API
   (`/api/applications…`; the `/api/simulations…` routes are removed, since the panel is their only client).
   `state/settings.json` keeps its shape: its keys are the ids, and `agora` does not change.
 - **Contexts.** A pure function over the roster: a member's contexts in the base application (Agora). It returns
-  `room` with its turn mode and weight, `listens` for a herald, `private` for the `private` capability, and
-  `digests` for a herald's one-to-one room (the owner: `private` means only a person's private chat). The agent
+  `room` with its turn mode and weight, `listens` for a herald, `private` for the `private` capability,
+  `stage` for a member who plays on the Stage (v10), and `digests` for a herald's one-to-one room (the owner: `private` means only a person's private chat). The agent
   view carries `connections`: the application, its contexts, the container state and the status.
 - **Monitoring** (the owner, 2026-10-25):
   - every agent writes `state/<name>.connections.json` with its `agora` entry: its Matrix user id; the state
@@ -4992,7 +5008,7 @@ Design: applications.md §The model, §The panel, §Monitoring.
   - the agent drawer gains a **Connections** tab: per context the counts, `ignored`, the last in and out, the last
     error;
   - every v3.4/v4.7 action (start/stop/restart, forget, settings, Claude's files) works from its new place.
-- **The design addendum (v11)** in `specification/design/README.md`: the rail, the application page, System →
+- **The design addendum (v12)** in `specification/design/README.md`: the rail, the application page, System →
   Agents, and the Connections table and tab.
 - **VISION and ARCHITECTURE:**
   - the direction and the principle "the panel is the centre": applications;
@@ -5025,7 +5041,7 @@ Design: applications.md §The model, §The panel, §Monitoring.
 
 **Not in this phase:** a second application; switching or configuring a connection; external agents.
 
-### v11.2 — Telegram as an application: Кіра connected
+### v12.2 — Telegram as an application: Кіра connected
 
 **Status:** ⏳ planned.
 
@@ -5033,7 +5049,7 @@ Design: applications.md §The model, §The panel, §Monitoring.
 the registry, then switched on and off and configured from the panel. It is still the same private conversation as
 in Agora.
 
-Design: applications.md §Rules, §Connection settings, §Applications after v11 → Telegram.
+Design: applications.md §Rules, §Connection settings, §Applications after v12 → Telegram.
 
 **Tasks:**
 - **The registry.**
@@ -5046,7 +5062,7 @@ Design: applications.md §Rules, §Connection settings, §Applications after v11
 - **Connection settings.**
   - The schema `agents/settings.py` gains a **connection** scope: settings of an application kind (`telegram-bot`),
     each value belonging to one connection.
-  - v11.2 moves into it what v5.7 fixes in code or env for Кіра's Telegram (the owner agreed, 2026-10-25): answering
+  - v12.2 moves into it what v5.7 fixes in code or env for Кіра's Telegram (the owner agreed, 2026-10-25): answering
     with a voice note and the text, or with the text only; whether she may write first there; whether she shows
     «typing…» and «recording voice…».
   - Precedence as in v4.7: code default < env < panel. Secrets are never in the schema.
@@ -5110,14 +5126,3 @@ Design: applications.md §Rules, §Connection settings, §Applications after v11
 **Not in this phase:** Telegram for the other persons (each becomes a registry entry, a bot and an env file);
 RoboFace; external agents; creating a connection from the panel; alerts on a failed connection (later: Hermes tells
 the owner).
-
-## v12 — Theatre: plays on the Stage
-
-**Status:** ⏳ planned.
-
-The owner, 2026-10-25: the radio theatre is v7 (v9 since 2026-10-26: Лілі v6, Applications v7, Кіра's inner life v8, the Theatre v9; from 2026-11-05 Кіра's inner life v6, Лілі v7, Applications v8; v8 later that day, once Кіра's inner life moved to the end: Лілі v6, Applications v7, the Theatre v8, Кіра's inner life v9; v9 again on 2026-11-07, after a second companion became v6; v10 on 2026-11-10, after every agent moved to Claude as v7; v11 on 2026-11-17, after the companions' inner life moved to v9; v12 on 2026-11-18, after time and her plans became v9). The members of Agora perform audio plays together in a second room,
-the Stage, and Hermes records each play into one file. The design, its phases and its open questions are in the
-draft [features/radio-theatre.md](features/radio-theatre.md) (Ukrainian copy: `radio-theatre-UA.md`). Its phases
-are written into this file once its open questions are closed. Its first proposed phase, the three new personas,
-shipped as v5.5. Depends on: v5.4 (the Agora recording) and v11 (in the v11 model the Stage is a second room of the
-Agora application).
