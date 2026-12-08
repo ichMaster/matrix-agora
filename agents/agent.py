@@ -1014,6 +1014,7 @@ class Agent:
         # v10.1 — the Stage, Agora's second room: its own lines, timeline and window (Agora's stay the attributes
         # above); the plays written in advance, read from the private canon
         self.stage = StageRoom()
+        self._play_waited: str | None = None  # v10.1: the play nobody speaks first during, said once
         self.plays_canon = CANON_PLAYS
 
     async def login(self) -> None:
@@ -1174,6 +1175,8 @@ class Agent:
                                     play=playing[1] if playing else None)
             if not verdict.handle:
                 log.info("ignored: %s (room %s)", verdict.reason, room.room_id)
+                if verdict.reason == "on stage":  # v10.1: a bridge holds it for after the play (a no-op here)
+                    self.on_held_line(event.sender, event.body, event_id, now_ms)
                 return
             self.on_room_line(event.sender, event.body, event_id, now_ms)  # v8.1: a bridge hears it (a no-op here)
             decision = self.decide(event.sender, event.body, event_id, now_ms)
@@ -1210,6 +1213,22 @@ class Agent:
     def on_room_line(self, sender: str, text: str, event_id: str, ts_ms: int) -> None:
         """v8.1 — every Agora line the allowlist lets through, as it is about to be decided on: a no-op for every agent
         but the bridge, which queues it for Lumi to hear (`agents/bridge.py`)."""
+
+    def on_held_line(self, sender: str, text: str, event_id: str, ts_ms: int) -> None:
+        """v10.1 — an Agora line an actor of the running play ignores (`on stage`): a no-op for every agent but the
+        bridge, which holds it for Lumi to hear after the play — one room at a time in her memory."""
+
+    def waiting_for_play(self) -> bool:
+        """v10.1 (the owner, 2026-12-08) — while a play runs nobody speaks first: the cat's nudges, Claude's news, a
+        companion's lines written first and Лілі's initiative wait (`waiting: a play`, said once a play); answers go
+        on."""
+        playing = self.play_now()
+        key = playing[0].play if playing is not None else None
+        if key != self._play_waited:
+            if key is not None:
+                log.info("waiting: a play")
+            self._play_waited = key
+        return key is not None
 
     # --- v10.1: the Stage, Agora's second room ----------------------------------------------------------------------
     @property
@@ -2239,6 +2258,8 @@ class Agent:
             return False
         if not self.private_history and not (self.archive is not None and self.last_private_ms):
             return False  # never before they have talked (v5.8: the archive remembers a talk the RAM lost)
+        if self.waiting_for_play():
+            return False  # v10.1 (the owner, 2026-12-08): she is on the stage — her writing first waits
         now_ms = self.clock()
         now = local_now(now_ms, self.tz)
         state = load_private_state(self.private_file, now.date().isoformat())
@@ -5285,6 +5306,8 @@ class Agent:
         """After a quiet daytime stretch, one line of his own (`nudge_due`); never while a reply is on its way."""
         if not (self.started and self.cfg.can("nudge")) or self._nudging or self._reply_pending:
             return False
+        if self.waiting_for_play():
+            return False  # v10.1: Agora is quiet while a play runs
         now_ms = self.clock()
         now = local_now(now_ms, self.tz)
         state = load_nudge_state(self.nudge_file, now.date().isoformat())
@@ -5317,6 +5340,8 @@ class Agent:
         `nudge_due` with his settings, his own state file); never while a reply of his is on its way."""
         if not (self.started and self.cfg.can("news")) or self._nudging or self._reply_pending:
             return False
+        if self.waiting_for_play():
+            return False  # v10.1: Agora is quiet while a play runs
         now_ms = self.clock()
         now = local_now(now_ms, self.tz)
         state = load_nudge_state(self.news_file, now.date().isoformat())

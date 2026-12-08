@@ -346,6 +346,7 @@ The agents see each other, so without rules they would reply to each other endle
 4. **No wave limit** (`MAX_BOT_TURNS`, `BOT_WINDOW_S` and R4 do not apply). **The caps:** an actor with `PLAY_ACTOR_LINES` (120) of its own lines since the run's start passes (`actor-cap`), and the turn goes to the next actor in that order under its cap; when the cast's lines reach the play's cap (`PLAY_ACTOR_LINES` × the play's cast) no actor speaks (`play-cap`).
 5. **`PLAY_REPLY_P`** (0.8) in place of `BOT_REPLY_P`: a named actor always answers (`named-on-stage`), an unnamed one rolls (`next-on-stage`, or `probability`). The delay is R1's and R2's: 1–`REPLY_DELAY_S` s.
 6. **R3 at fire time:** before the line is made, the play that chose the actor must still run and the line it answers must still be the Stage's latest (`is_latest` over the Stage's timeline; no wave); otherwise `silent: moved on (stage)`. A newer line that chooses the same actor coalesces into its reply on the way, as in Agora. `PASS` is silence, as in Agora.
+7. **The Agora pause** (the owner, 2026-12-08). While a play runs nobody speaks first: the cat's `maybe_nudge`, Claude's `maybe_news`, a companion's `maybe_private_nudge` and Лілі's `maybe_initiative` wait (`waiting_for_play`; `waiting: a play`, logged once a play, never its title), and come back once it is over; her private answers and every answer in Agora go on. Pinned by `tests/test_stage_pause.py`.
 
 ## The herald (v5.1)
 
@@ -607,6 +608,26 @@ the account `@lili` and the room's rules are the bridge's. So the model is **pul
   - Her card shows today's initiatives beside her turns.
   - The bridge's state gains `initiatives {day, posted, dropped}`, `last_poll {at_ms, outcome}` and `pending_acks`
     (counts, times and ids only, no text).
+
+**On the Stage (v10.1; contract, pinned by `tests/test_bridge.py`; the owner, 2026-12-08: «зараз Лілі може говорити в
+Агорі і я думаю що це має залишитись як звичайна розмова в її памяті»).** Lumi's API is unchanged — no new endpoint,
+field or channel:
+
+- **She hears the Stage** while she is in the running play's cast: every line the Stage's own filter lets through
+  (`Bridge.on_stage_line`), queued for `observe` exactly as Agora's, on the same `agora` channel; never her own line,
+  never a turn on an edit. Out of the cast she never hears it (`not in the cast`) and stays in Agora as before.
+- **Her Stage turn** is the Stage's turn rule (§Turn-taking, «The Stage's turns»): its trigger from the Stage's
+  timeline (`_line_at(…, stage=True)`), `lumi.turn` as in Agora (`_turn`, the same path as `reply`: the flush first,
+  `pass` and every silence status silence, the persona rule's drop and a lost turn retracted), her line posted in the
+  Stage exactly as returned and as `m.text` alone (the bridge has no voice), its answer line with place `stage`; her
+  turns count in her card's `turns` as Agora's do.
+- **One room at a time.** While she plays, Agora's lines she would hear (`on stage` for her) go to a held queue
+  (`Agent.on_held_line`, a no-op for every other agent), never to `observe`; a restart during her play holds the
+  missed lines the same way. When the play is no longer running, the flush loop's next tick moves them to the queue in
+  their order (`release_held`), after the play's lines, and they are heard: the play is one unbroken talk in her
+  memory. The held queue is bounded by `OBSERVE_QUEUE_MAX`, its oldest dropped, counted (`held_dropped`) and logged by
+  number.
+- **Her initiative waits** while a play runs (`waiting_for_play`), as every way to speak first does (§Turn-taking).
 
 ## Voice messages (v5.1)
 

@@ -13,6 +13,9 @@ inherited from `Agent`. What is hers is the hearing and the reply path:
   (quiet, her hours, under the day's cap, never twice in a row) she is asked for an offer; a fresh one is posted exactly
   as Lumi wrote it and acked with its event id, so Lumi remembers only what the room saw. A dropped offer is never
   acked.
+- **She plays on the Stage** (v10.1): in the running play's cast she hears the Stage's lines and answers its turns on
+  the same `agora` channel, as in Agora — Lumi's API unchanged. One room at a time: Agora's lines during the play are
+  held and heard after it, in their order, so the play is one unbroken talk in her memory.
 
 Never in a log, the state or a usage line: the room's token, a line's text, her reply, her thinking.
 """
@@ -137,6 +140,8 @@ class Bridge(Agent):
         self.refused: str | None = None
         self.queue: list[tuple[dict, int]] = []  # (the line as observe takes it, its time in ms)
         self.dropped = 0
+        self.held: list[tuple[dict, int]] = []   # v10.1: Agora's lines during a play of hers, heard after it
+        self.held_dropped = 0
         self._last_line_ms = 0
         self._fails = 0
         self._retry_at = 0
@@ -199,20 +204,67 @@ class Bridge(Agent):
         if len(self.queue) >= OBSERVE_LINES and not self._flush_lock.locked():  # code review v8.1 #5: one at a time
             self._spawn(self.flush())
 
-    def _queue(self, sender: str, text: str, event_id: str, ts_ms: int) -> None:
+    def _queue(self, sender: str, text: str, event_id: str, ts_ms: int, held: bool = False) -> None:
+        """One line for `observe`: into the queue, or (`held`, v10.1) into the held queue — Agora's lines during a play
+        of hers. Each bounded by `OBSERVE_QUEUE_MAX`, its oldest dropped and counted."""
         speaker = self.names.get(sender, sender)
         if not event_id or not speaker_ok(speaker):
             log.info("observe: a line passed over (no id or an unfit speaker)")
             return
-        if any(line["id"] == event_id for line, _ in self.queue):
+        if any(line["id"] == event_id for line, _ in (*self.queue, *self.held)):
             return
-        self.queue.append((observed_line(event_id, speaker, text, ts_ms, self.tz), ts_ms))
+        line = (observed_line(event_id, speaker, text, ts_ms, self.tz), ts_ms)
+        if held:
+            self.held.append(line)
+            if len(self.held) > OBSERVE_QUEUE_MAX:
+                over = len(self.held) - OBSERVE_QUEUE_MAX
+                self.held = self.held[over:]
+                self.held_dropped += over
+                log.warning("observe: the held queue is full — %d oldest lines dropped so far", self.held_dropped)
+            return
+        self.queue.append(line)
         self._last_line_ms = self.clock()
         if len(self.queue) > OBSERVE_QUEUE_MAX:
             over = len(self.queue) - OBSERVE_QUEUE_MAX
             self.queue = self.queue[over:]
             self.dropped += over
             log.warning("observe: the queue is full — %d oldest lines dropped so far", self.dropped)
+
+    def on_held_line(self, sender: str, text: str, event_id: str, ts_ms: int) -> None:
+        """v10.1 — an Agora line while she plays: held, never heard now (one room at a time in her memory)."""
+        if not _HEARABLE.get() or sender == self.cfg.user_id or self.lumi is None:
+            return
+        self._queue(sender, text, event_id, ts_ms, held=True)
+
+    def release_held(self) -> int:
+        """v10.1 — the play is over: Agora's held lines join the queue in their order, to be heard now. How many."""
+        if not self.held or self.play_now() is not None:
+            return 0
+        held, self.held = sorted(self.held, key=lambda q: q[1]), []
+        ids = {line["id"] for line, _ in self.queue}
+        for line in held:
+            if line[0]["id"] not in ids:
+                self.queue.append(line)
+        if len(self.queue) > OBSERVE_QUEUE_MAX:
+            over = len(self.queue) - OBSERVE_QUEUE_MAX
+            self.queue = self.queue[over:]
+            self.dropped += over
+            log.warning("observe: the queue is full — %d oldest lines dropped so far", self.dropped)
+        self._last_line_ms = 0  # heard at the next tick
+        log.info("observe: %d Agora lines held during the play, heard now", len(held))
+        return len(held)
+
+    def on_stage_line(self, sender: str, text: str, event_id: str, now_ms: int, playing) -> None:
+        """v10.1 — a Stage line the Stage's filter lets through (she is in the play's cast): heard as Agora's on the
+        same `agora` channel, then the Stage's turn rule; never a turn on an edit."""
+        if _HEARABLE.get() and sender != self.cfg.user_id and self.lumi is not None:
+            self._queue(sender, text, event_id, now_ms)
+            if len(self.queue) >= OBSERVE_LINES and not self._flush_lock.locked():
+                self._spawn(self.flush())
+        if _EDIT.get():
+            log.info("silent: edit (stage)")
+            return
+        super().on_stage_line(sender, text, event_id, now_ms, playing)
 
     def seed_context(self, events_newest_first: list) -> int:
         """The room's context as every agent seeds it; then (Q1) the lines she missed — since the last one she
@@ -222,6 +274,7 @@ class Bridge(Agent):
         since = seen.get("last_ts_ms") if isinstance(seen.get("last_ts_ms"), int) else 0
         today = self._today()
         missed = 0
+        playing = self.play_now()  # v10.1: restarted during a play of hers — what she missed waits for its end
         for e in reversed(events_newest_first):
             if not isinstance(e, RoomMessageText) or is_edit(e):
                 continue
@@ -230,9 +283,11 @@ class Bridge(Agent):
             eid = str(getattr(line, "event_id", "") or "")
             if ts < since or eid == seen.get("last_id") or local_now(ts, self.tz).date().isoformat() != today:
                 continue
-            if not should_handle(self.cfg.room_id, line.sender, self.cfg, self.others).handle:
+            verdict = should_handle(self.cfg.room_id, line.sender, self.cfg, self.others,
+                                    play=playing[1] if playing else None)
+            if not verdict.handle and verdict.reason != "on stage":
                 continue
-            self._queue(line.sender, line.body, eid, ts)
+            self._queue(line.sender, line.body, eid, ts, held=not verdict.handle)
             missed += 1
         if missed:
             log.info("observe: %d lines of today to catch up on", missed)
@@ -296,8 +351,12 @@ class Bridge(Agent):
         self._save()
 
     # --- she answers -------------------------------------------------------------------------------------------------
-    def _line_at(self, event_id: str) -> tuple[str, str] | None:
-        """The trigger's speaker and its own text, from the room's timeline (nothing earlier is ever sent, R1)."""
+    def _line_at(self, event_id: str, stage: bool = False) -> tuple[str, str] | None:
+        """The trigger's speaker and its own text, from its room's timeline (nothing earlier is ever sent, R1): Agora's,
+        or (v10.1) the Stage's."""
+        if stage:
+            speaker, text = self.stage.speaker_of(event_id), self.stage.text_of(event_id)
+            return (speaker, text) if speaker is not None and text is not None else None
         text = self._texts.get(event_id)
         if text is None:
             return None
@@ -312,12 +371,24 @@ class Bridge(Agent):
         her reply — and then it is retracted, as is a turn the bridge gave up on."""
         # v8.2 (AGORA-270): a fallback turn answers the owner's line it stands in for, never a newer one
         answered = trigger or fallback_for or (self.last_owner[0] if self.last_owner else "")
+        return await self._turn(room_id, answered, delay_ms)
+
+    async def stage_reply(self, trigger: str, play_id: str, delay_ms: int | None = None) -> bool:
+        """v10.1 — her turn on the Stage: the trigger from the Stage's timeline, `lumi.turn` as in Agora (R3 was checked
+        before, `stage_reply_later`); her line `m.text`, exactly as returned."""
+        playing = self.play_now()
+        if playing is None or playing[0].play != play_id:
+            log.info("silent: moved on (stage)")
+            return False
+        return await self._turn(self.cfg.stage_room_id, trigger, delay_ms, stage=True)
+
+    async def _turn(self, room_id: str, answered: str, delay_ms: int | None, stage: bool = False) -> bool:
         why = self._lumi_closed()
         if why:
             log.info("silent: lumi %s", why)
             self._count("silent")  # code review v8.2 #1: a chosen turn counts once, whatever came of it
             return False
-        found = self._line_at(answered) if answered else None
+        found = self._line_at(answered, stage) if answered else None
         if found is None or not speaker_ok(found[0]):
             log.info("silent: the trigger is not in the room's window")
             self._count("silent")
@@ -371,6 +442,9 @@ class Bridge(Agent):
                 self._count("silent")
                 return False
             self._count("reply")
+            if stage:  # v10.1: a Stage turn answers an agent's line — the owner is only the audience there
+                self.record_answer("stage", "matrix", "agent", self.stage.ts_of(answered), delay_ms, "lumi", [])
+                return True
             asked = self._event_at(answered)
             self.record_answer("agora", "matrix", asked[1] if asked else "none", asked[0] if asked else None,
                                delay_ms, "lumi", [])
@@ -453,8 +527,8 @@ class Bridge(Agent):
             self._offers_none(f"no initiative: agora {agora}")
             return False
         self._offers_none(None)
-        if self._reply_pending or not self.initiative_is_due(self.clock()):
-            return False
+        if self._reply_pending or self.waiting_for_play() or not self.initiative_is_due(self.clock()):
+            return False  # v10.1: never while a play runs
         self._initiating = True
         try:
             return await self._initiative()
@@ -589,6 +663,8 @@ class Bridge(Agent):
         while True:
             await asyncio.sleep(1.0)
             try:
+                if self.held:  # v10.1: the play is over — Agora's held lines are heard now
+                    self.release_held()
                 if self.queue and self.clock() - self._last_line_ms >= OBSERVE_QUIET_S * 1000:
                     await self.flush()
             except Exception:

@@ -747,3 +747,110 @@ def test_a_word_that_only_contains_his_name_is_no_naming():
         fake.initiative_bodies = [FakeLumi.say("Сьогодні вітер — справжній Ichthys над містом.")]
         assert await b.maybe_initiative() is True
     asyncio.run(go())
+
+
+# --- v10.1 (AGORA-291): she plays on the Stage, one room at a time ------------------------------------------------------
+STAGE = "!stage"
+STAGED = replace(CFG, stage_room_id=STAGE)
+
+
+def staged(fake=None, cfg=STAGED):
+    """A bridge in the cast of the made-up play (lili → Віра), the play running."""
+    from tests.test_plays import PLAY
+    b, fake = make(fake, cfg=cfg)
+    b.plays_canon = b.memory_file.parent / "canon"
+    b.plays_canon.mkdir(parents=True, exist_ok=True)
+    (b.plays_canon / "klyuch.md").write_text(PLAY, encoding="utf-8")
+    b.plays_dir.mkdir(parents=True, exist_ok=True)
+    play_state(b, "running")
+    return b, fake
+
+
+def play_state(b, status):
+    (b.plays_dir / "klyuch.run.json").write_text(json.dumps({"play": "klyuch", "status": status,
+                                                             "started_ms": T0 - 60_000}), encoding="utf-8")
+
+
+async def on_stage(b, *events):
+    for e in events:
+        await b.on_message(SimpleNamespace(room_id=STAGE), e)
+
+
+def test_on_the_stage_she_hears_its_lines_and_her_turn_goes_to_lumi_as_in_agora():
+    async def go():
+        b, fake = staged()
+        await on_stage(b, ev(OWNER, "Завіса!", T0, "$s0"), ev(BRUNO, "Віро, ти чула кроки?", T0 + 1000, "$s1"))
+        assert b.stage.pending and b.stage.pending_trigger == "$s1"         # her character's name chose her
+        await asyncio.wait_for(asyncio.gather(*b._tasks), 5)
+        turn = fake.turns()[0]["body"]
+        assert (turn["channel"], turn["speaker"], turn["turn_id"], turn["text"]) == (
+            "agora", "Бруно", "$s1", "Віро, ти чула кроки?")                # Lumi's API as it is
+        assert [line["id"] for o in fake.observes() for line in o["body"]["lines"]] == ["$s0", "$s1"]
+        send = b.client.room_send.await_args
+        assert send.kwargs["room_id"] == STAGE and send.kwargs["content"]["msgtype"] == "m.text"   # text, never voice
+        assert sent(b) == [EP["turn"]["response"]["body"]["reply"]]
+        answers = [json.loads(x) for x in b.answers_file.read_text().splitlines()]
+        assert (answers[-1]["place"], answers[-1]["answered"], answers[-1]["by"]) == ("stage", "agent", "lumi")
+    asyncio.run(go())
+
+
+def test_agoras_lines_during_her_play_are_held_and_heard_after_it_in_their_order():
+    async def go():
+        b, fake = staged()
+        await hear(b, ev(OWNER, "Як там вистава?", T0, "$o1"))               # Agora, while she plays
+        await on_stage(b, ev(BRUNO, "Соломіє, ходи сюди.", T0 + 1000, "$s1"))
+        await hear(b, ev(OWNER, "Чекаю на фінал.", T0 + 2000, "$o2"))
+        assert [line["id"] for line, _ in b.queue] == ["$s1"]
+        assert [line["id"] for line, _ in b.held] == ["$o1", "$o2"]
+        await b.flush()
+        assert b.release_held() == 0 and b.held                             # the play still runs
+        play_state(b, "done")
+        assert b.release_held() == 2 and b.held == []
+        await b.flush()
+        heard = [line["id"] for o in fake.observes() for line in o["body"]["lines"]]
+        assert heard == ["$s1", "$o1", "$o2"]                                # the play unbroken, then Agora
+        assert fake.turns() == []
+    asyncio.run(go())
+
+
+def test_the_held_queue_is_bounded_and_its_drops_counted(monkeypatch, caplog):
+    import agents.bridge as bridge_module
+    monkeypatch.setattr(bridge_module, "OBSERVE_QUEUE_MAX", 2)
+
+    async def go():
+        b, _ = staged()
+        with caplog.at_level("WARNING"):
+            await hear(b, *(ev(OWNER, f"рядок {i}", T0 + i, f"$o{i}") for i in range(3)))
+        assert [line["id"] for line, _ in b.held] == ["$o1", "$o2"] and b.held_dropped == 1
+        assert "held queue is full — 1 oldest" in caplog.text and "рядок" not in caplog.text
+    asyncio.run(go())
+
+
+def test_out_of_the_cast_she_stays_in_agora_and_never_hears_the_stage():
+    async def go():
+        from tests.test_plays import PLAY
+        b, _ = staged()
+        (b.plays_canon / "klyuch.md").write_text(PLAY.replace("- lili → Віра, сусідка зверху; імена: віра, віро\n",
+                                                              ""), encoding="utf-8")
+        await on_stage(b, ev(BRUNO, "Соломіє?", T0, "$s1"))
+        await hear(b, ev(OWNER, "Як справи?", T0 + 1000, "$o1"))
+        assert [line["id"] for line, _ in b.queue] == ["$o1"] and b.held == []
+    asyncio.run(go())
+
+
+def test_her_initiative_waits_while_a_play_runs():
+    async def go():
+        b, fake = await speaker()
+        b.cfg = replace(b.cfg, stage_room_id=STAGE)
+        b.plays_dir.mkdir(parents=True, exist_ok=True)
+        from tests.test_plays import PLAY
+        b.plays_canon = b.memory_file.parent / "canon"
+        b.plays_canon.mkdir(parents=True, exist_ok=True)
+        (b.plays_canon / "klyuch.md").write_text(PLAY, encoding="utf-8")
+        play_state(b, "running")
+        fake.initiative_bodies = [FakeLumi.say(WORDS)]
+        assert await b.maybe_initiative() is False
+        assert not [c for c in fake.calls if c["path"] == "/v1/initiative"]
+        play_state(b, "done")
+        assert await b.maybe_initiative() is True
+    asyncio.run(go())
