@@ -155,3 +155,37 @@ def test_the_stages_backlog_seeds_its_own_window(tmp_path):
     assert [(s.event_id, s.text) for s in agent.stage.lines] == [("$1", "Перша"), ("$2", "Друга")]
     assert agent.client.room_messages.await_args.args[0] == "!stage"
     assert agent.history == []
+
+
+def test_a_restart_during_a_play_seeds_every_line_since_its_start(tmp_path):
+    """Code review v10.1 #1: the Stage's caps and order count every line of the play — a restart pages its backlog back
+    to the run's start, not just `HISTORY_N` lines, so the restarted actor counts as every other one does."""
+    from nio import RoomMessageText
+    agent = make_agent(tmp_path)
+    agent.history_n = 40
+
+    def text(n):
+        return RoomMessageText.from_dict({"event_id": f"${n}", "sender": "@bruno:agora.lan", "origin_server_ts": n,
+                                          "type": "m.room.message", "content": {"msgtype": "m.text", "body": "Ще"}})
+    pages = {"tok": ([text(n) for n in range(300, 200, -1)], "p2"),       # newest first, 100 a page
+             "p2": ([text(n) for n in range(200, 100, -1)], "p3"),
+             "p3": ([text(n) for n in range(100, 0, -1)], "p4")}
+
+    async def messages(room, start, direction, limit):
+        chunk, end = pages[start]
+        return SimpleNamespace(chunk=chunk, end=end)
+    agent.client.room_messages = AsyncMock(side_effect=messages)
+    run_play(agent, started_ms=150)
+    asyncio.run(agent.stage_backfill("tok"))
+    assert [c.kwargs["start"] for c in agent.client.room_messages.await_args_list] == ["tok", "p2"]  # past the start
+    assert [s.ts_ms for s in agent.stage.lines] == list(range(150, 301))                           # the whole play
+    assert len(agent.stage.timeline(150)) == 151                                                    # what caps count
+
+    fresh = make_agent(tmp_path)                                                                    # no play: as before
+    fresh.history_n = 40
+    fresh.client.room_messages = AsyncMock(side_effect=messages)
+    (fresh.plays_dir / "klyuch.run.json").unlink()
+    asyncio.run(fresh.stage_backfill("tok"))
+    assert fresh.client.room_messages.await_count == 1
+    assert fresh.client.room_messages.await_args.kwargs["limit"] == 40
+    assert [s.ts_ms for s in fresh.stage.lines] == list(range(261, 301))

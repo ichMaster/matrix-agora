@@ -361,7 +361,7 @@ from agents.settings import VOICE_ID_RE, live_value, save_json
 from agents.settings import start as settings_start
 from agents.sky import SKY_MAX_TOKENS, clean_sky, load_sky, save_sky, sky_query
 from agents.speech import speakers_month_chars, voice_due, voice_message, voiceable
-from agents.stage import StageRoom
+from agents.stage import KEPT, StageRoom
 from agents.style import FILLERS, style_line
 from agents.talk import (
     FINER,
@@ -1445,20 +1445,41 @@ class Agent:
             await self.client.room_typing(room_id, False)
 
     async def stage_backfill(self, from_token: str) -> None:
-        """The Stage's window survives a restart: its last text lines, never answered. A creature never joins it."""
+        """The Stage's window survives a restart: its last text lines, never answered. While a play runs, every line
+        since its start (code review v10.1 #1): its caps and its order count them all, as every other actor does — at
+        most `KEPT`. A creature never joins it."""
         if not self.cfg.stage_room_id or self.cfg.type == "creature":
             return
-        resp = await self.client.room_messages(self.cfg.stage_room_id, start=from_token,
-                                               direction=MessageDirection.back,
-                                               limit=min(max(self.history_n, 1), BACKFILL_PAGE))
-        if isinstance(resp, RoomMessagesError):
-            log.info("stage: no backlog read (%s)", type(resp).__name__)
-            return
+        playing = self.play_now()
+        since = playing[0].started_ms if playing is not None else None
+        want = max(self.history_n, 1)
+        events: list = []
+        token = from_token
+        for _ in range(KEPT // BACKFILL_PAGE + 1):
+            resp = await self.client.room_messages(self.cfg.stage_room_id, start=token,
+                                                   direction=MessageDirection.back,
+                                                   limit=BACKFILL_PAGE if since is not None else min(want, BACKFILL_PAGE))
+            if isinstance(resp, RoomMessagesError):
+                log.info("stage: no backlog read (%s)", type(resp).__name__)
+                if not events:
+                    return
+                break
+            events.extend(resp.chunk)
+            end = getattr(resp, "end", None)
+            oldest = min((int(getattr(e, "server_timestamp", 0) or 0) for e in resp.chunk), default=0)
+            if (since is None or not resp.chunk or not isinstance(end, str) or end == token or oldest < since
+                    or sum(isinstance(e, RoomMessageText) for e in events) >= KEPT):
+                break
+            token = end
+        texts = [e for e in reversed(events) if isinstance(e, RoomMessageText) and not is_edit(e)]
+        if since is None:
+            texts = texts[-want:]
+        else:
+            texts = [e for e in texts if int(getattr(e, "server_timestamp", 0) or 0) >= since][-KEPT:]
         seeded = 0
-        for e in reversed(resp.chunk):
-            if isinstance(e, RoomMessageText) and not is_edit(e):
-                seeded += self.stage.add(self.names.get(e.sender, e.sender), e.body,
-                                         int(getattr(e, "server_timestamp", 0) or 0), str(getattr(e, "event_id", "")))
+        for e in texts:
+            seeded += self.stage.add(self.names.get(e.sender, e.sender), e.body,
+                                     int(getattr(e, "server_timestamp", 0) or 0), str(getattr(e, "event_id", "")))
         log.info("%s: the stage seeded with %d lines", self.cfg.localpart, seeded)
 
     # --- v5.6: the private chat with the owner --------------------------------------------------------------------
