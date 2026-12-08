@@ -358,20 +358,40 @@ def end_run(run: Run, status: str, now_ms: int, lines: int | None = None) -> Run
     return replace(run, status=status, ended_ms=int(now_ms), lines=run.lines if lines is None else max(lines, 0))
 
 
-def apply_marks(run: Run, marks: list[tuple[str, object]], now_ms: int, lines: int | None = None) -> Run:
+def apply_marks(run: Run, marks: list[tuple[str, object]], now_ms: int, lines: int | None = None,
+                last_act: int | None = None) -> Run:
     """The game master's hidden lines on his run, in their order: («act», N) moves to act N — forward only; one
-    already played or this one is nothing —, («mutation», text) is kept with its time, («end», None) ends it `done`.
-    A run already over takes none."""
+    already played or this one is nothing, and (code review v10.2 #1) one past `last_act`, the play's last, too —,
+    («mutation», text) is kept with its time, («end», None) ends it `done`. A run already over takes none."""
     for kind, value in marks:
         if run.status != "running":
             break
-        if kind == "act" and isinstance(value, int) and value > run.act:
+        if kind == "act" and isinstance(value, int) and value > run.act and (last_act is None or value <= last_act):
             run = replace(run, act=value, acts=(*run.acts, (value, int(now_ms))))
         elif kind == "mutation" and isinstance(value, str) and value.strip():
             run = replace(run, mutations=(*run.mutations, (int(now_ms), value.strip())))
         elif kind == "end":
             run = end_run(run, "done", now_ms, lines)
     return run
+
+
+def settle_run(run: Run, marks: list[tuple[str, object]], reason: str, play: Play, now_ms: int,
+               lines: int | None = None) -> Run:
+    """After one move of the game master: his hidden lines (`apply_marks`, no act past the play's last), then what
+    the code guarantees, his mark or not (code review v10.2 #1) — at `cap` the run ends `done`; at an act's `budget`
+    an act he did not move moves to the next, and in the last act the run ends `done`. So the play's shape never
+    hangs on a line the model forgot."""
+    last = len(play.acts)
+    moved = apply_marks(run, marks, now_ms, lines, last_act=last)
+    if moved.status != "running":
+        return moved
+    if reason == "cap":
+        return end_run(moved, "done", now_ms, lines)
+    if reason == "budget" and moved.act == run.act:
+        if run.act >= last:
+            return end_run(moved, "done", now_ms, lines)
+        return apply_marks(moved, [("act", run.act + 1)], now_ms, lines, last_act=last)
+    return moved
 
 
 _PARSED: dict[Path, tuple[int, Play | None]] = {}

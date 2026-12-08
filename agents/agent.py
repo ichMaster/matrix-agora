@@ -284,7 +284,6 @@ from agents.plays import (
     CANON_PLAYS,
     PLAY_SUMMARY_WORDS,
     STAGE_MARK,
-    apply_marks,
     cast_line,
     check_play,
     end_run,
@@ -298,6 +297,7 @@ from agents.plays import (
     play_summary_request,
     running_play,
     save_run,
+    settle_run,
     stage_label,
     stage_marks,
     start_run,
@@ -1444,16 +1444,15 @@ class Agent:
         return sent
 
     def _gm_apply(self, run, play, marks: list, reason: str) -> None:
-        """His hidden lines on the run as it stands now — and at `cap` its end, «КІНЕЦЬ» or not; logged by kind and
-        count alone."""
+        """His hidden lines on the run as it stands now, then the code's guarantees (`settle_run`): at `cap` its end,
+        at an act's `budget` the next act or, in the last, its end — his mark or not; logged by kind and count
+        alone."""
         playing = self.play_now()
         if playing is None or playing[0].key != run.key:
             return
         run = playing[0]
         now_ms, lines = self.clock(), self.play_lines(run, play)
-        moved = apply_marks(run, marks, now_ms, lines)
-        if reason == "cap" and moved.status == "running":
-            moved = end_run(moved, "done", now_ms, lines)
+        moved = settle_run(run, marks, reason, play, now_ms, lines)
         if moved == run:
             return
         save_run(self.plays_dir, moved)

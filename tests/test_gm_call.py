@@ -230,3 +230,26 @@ def test_a_run_he_did_not_open_is_followed_from_now_never_opened_again(gm):
     assert tick(gm) is None and gm.responder.turns == []
     now[0] = 24_000
     assert tick(gm) == "silence"
+
+
+def test_a_budget_call_that_forgets_its_mark_still_moves_the_act_and_the_last_ends_the_play(gm, caplog):
+    """Code review v10.2 #1: act 1's budget (3–5) spent, his narration with no «АКТ 2» — the code moves the act; act
+    2's budget (4–6) spent, no «КІНЕЦЬ» — the play is over, `done`."""
+    now = [1500]
+    opened(gm, now)
+    gm.responder = Script("Сутеніє.\nАКТ 1", "Дзвонить дзвінок.", "Усі мовчать.")
+    tick(gm)
+    for i in range(5):
+        gm.stage.add(("Ада", "Бруно", "Лілі")[i % 3], f"Репліка {i}.", 2000 + i, f"$a{i}")
+    now[0] = 2100
+    with caplog.at_level(logging.INFO):
+        assert tick(gm) == "budget"
+    run = runs(gm)["klyuch-1000.run.json"]
+    assert (run.status, run.act, run.acts) == ("running", 2, ((1, 1000), (2, 2100))) and "play: act 2" in caplog.text
+    for i in range(6):
+        gm.stage.add(("Ада", "Бруно", "Лілі")[i % 3], f"Далі {i}.", 3000 + i, f"$b{i}")
+    now[0] = 3100
+    assert tick(gm) == "budget"
+    run = runs(gm)["klyuch-1000.run.json"]
+    assert (run.status, run.lines) == ("done", 11) and bodies(gm)[-1] == "Усі мовчать."
+    assert gm.play_now() is None

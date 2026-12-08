@@ -23,6 +23,7 @@ from agents.plays import (
     run_path,
     running_play,
     save_run,
+    settle_run,
     stage_marks,
     start_run,
 )
@@ -242,3 +243,25 @@ def test_the_budget_is_the_current_acts_counted_from_its_start():
     lines += [("Бруно", 60, "Шість."), ("Ада", 70, "Сім."), ("Бруно", 80, "Вісім.")]
     assert due(lines, run=act2, every_n=9) == "budget"
     assert due(lines, run=Run("klyuch", "running", 7, 0), every_n=9) is None           # no such act: no budget
+
+
+# --- code review v10.2 #1: the play's shape never hangs on a line the model forgot -----------------------------------
+def test_at_an_acts_budget_the_act_moves_his_mark_or_not_and_the_last_ends_the_play():
+    moved = settle_run(RUN, [], "budget", PLAY_, 500, lines=5)                       # no «АКТ 2»: moved by code
+    assert (moved.status, moved.act, moved.acts) == ("running", 2, ((1, 0), (2, 500)))
+    assert settle_run(RUN, [("act", 2)], "budget", PLAY_, 500) == moved              # his own: the same, once
+    assert settle_run(RUN, [], "every", PLAY_, 500) == RUN                            # another reason: his marks alone
+    last = settle_run(moved, [("mutation", "Ключ у листоноші.")], "budget", PLAY_, 900, lines=11)
+    assert (last.status, last.ended_ms, last.lines, last.act) == ("done", 900, 11, 2)  # the last act's: the end
+    assert last.mutations == ((900, "Ключ у листоноші."),)
+    assert settle_run(RUN, [("end", None)], "budget", PLAY_, 500, lines=5).status == "done"
+
+
+def test_no_act_past_the_plays_last_and_the_cap_ends_it_as_before():
+    assert settle_run(RUN, [("act", 3)], "every", PLAY_, 500) == RUN                 # «АКТ 3» of two: nothing
+    assert apply_marks(RUN, [("act", 7)], 500).act == 7                               # unbounded without the play
+    assert apply_marks(RUN, [("act", 7)], 500, last_act=2) == RUN
+    capped = settle_run(RUN, [("act", 2)], "cap", PLAY_, 500, lines=360)
+    assert (capped.status, capped.act, capped.lines) == ("done", 2, 360)
+    over = end_run(RUN, "stopped", 400, 3)
+    assert settle_run(over, [("act", 2)], "budget", PLAY_, 500) == over              # a run over takes nothing
