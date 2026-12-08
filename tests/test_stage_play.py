@@ -1,7 +1,11 @@
 """v10.1 (AGORA-293) — the DoD's test: a hand-written play of eight parts and a hand-written `running` run, its turns
 driven through all eight actors' processes — Лілі's bridge included — from the first line to the play's cap, with
 Claude, Hermes and Кіт beside them. nio, Gemini, the TTS and Lumi faked; a made-up play and made-up lines only (never
-the canon). Claude's opening line stands in for v10.2's game master."""
+the canon). Claude's opening line stands in for v10.2's game master.
+
+v10.2 (AGORA-300) — the same theatre under the game master: the owner's «Завіса!» opens the play, Claude's process
+writes its run and names the cast, his hidden lines move it, his triggers call him, «КІНЕЦЬ» ends it; a second run
+stopped by «Стоп»; Agora answered by the members off the Stage meanwhile. And the private test play (`canon`)."""
 
 import asyncio
 import copy
@@ -15,6 +19,9 @@ from nio import RoomMessage
 from agents.agent import Agent
 from agents.bridge import Bridge
 from agents.config import AgentConfig
+from agents.logic import GM_WHY
+from agents.plays import CANON_PLAYS, check_play, load_run, parse_play
+from agents.responder import Reply
 from agents.roster import TYPES, load_roster
 from tests.fake_lumi import BASE, EP, TOKEN, FakeLumi
 
@@ -67,8 +74,8 @@ class Clock:
 
 class Theatre:
     """Every member's process over one shared `state/`, its lines fed to all of them, as the homeserver does."""
-    def __init__(self, tmp_path):
-        self.clock, self.script, self.n = Clock(), [], 0
+    def __init__(self, tmp_path, gm: bool = False):
+        self.clock, self.script, self.n, self.bodies, self.gm_seen = Clock(), [], 0, {}, 0
         self.fake = FakeLumi()
         self.canon = tmp_path / "canon"
         self.canon.mkdir()
@@ -82,7 +89,9 @@ class Theatre:
                 agent.healthy, agent.health_why = True, None
             else:
                 kind = m.type if m.type in TYPES else "persona"
-                agent = Agent(self._cfg(m, kind, "gemini", TYPES[kind]), llm=ScriptLLM(self.script), roster=ROSTER)
+                caps = TYPES[kind] | ({"gm"} if gm and m.can("gm") else set())  # v10.2: Claude runs the play
+                agent = Agent(self._cfg(m, kind, "gemini", frozenset(caps)), llm=ScriptLLM(self.script),
+                              roster=ROSTER)
             agent.client = SimpleNamespace(room_send=AsyncMock(return_value=SimpleNamespace(event_id="$sent")),
                                            room_typing=AsyncMock(), join=AsyncMock(), room_leave=AsyncMock())
             agent.clock = self.clock
@@ -115,6 +124,7 @@ class Theatre:
         self.n += 1
         self.clock.ms = T0 + self.n * 1000
         eid = f"$e{self.n}"
+        self.bodies[eid] = body
         for agent in self.members.values():
             await agent.on_message(SimpleNamespace(room_id=room_id), ev(sender, body, self.clock.ms, eid))
         return eid
@@ -139,6 +149,25 @@ class Theatre:
         for agent in self.members.values():
             for task in list(agent._tasks):
                 task.cancel()
+
+    async def settle(self, lp: str = "claude"):
+        agent = self.members[lp]
+        while agent._tasks:
+            await asyncio.gather(*list(agent._tasks), return_exceptions=True)
+
+    async def gm_says(self, eid: str | None = None) -> str | None:
+        """v10.2 — the game master's moves on their way are let finish; what he sent to the Stage is fed to everyone, as
+        the homeserver does. The Stage's latest line then: his last, else `eid`."""
+        await self.settle()
+        claude = self.members["claude"]
+        sent = [c.kwargs for c in claude.client.room_send.await_args_list if c.kwargs["room_id"] == STAGE]
+        for kwargs in sent[self.gm_seen:]:
+            eid = await self.say(STAGE, claude.cfg.user_id, kwargs["content"]["body"])
+        self.gm_seen = len(sent)
+        return eid
+
+    def runs(self) -> dict:
+        return {p.name: load_run(p) for p in sorted(self.plays.glob("*.run.json"))}
 
 
 @pytest.fixture
@@ -215,3 +244,143 @@ def test_a_hand_written_play_runs_through_all_eight_actors_to_its_cap(theatre, c
     asyncio.run(go())
     for secret in (*SECRETS, "Репліка", "Сходи скриплять", EP["turn"]["response"]["body"]["reply"][:20]):
         assert secret not in caplog.text, secret
+
+
+# --- v10.2 (AGORA-300): the play under the game master ---------------------------------------------------------------
+CAST_LINE = "Дійові особи і виконавці: " + "; ".join(
+    f"{ROLES[lp][0]} — {ROSTER[lp].name}" for lp in ACTORS) + "."
+OPENING = f"Сходи скриплять, і світло блимає. {VOCATIVE['ada']}, що там?\nАКТ 1"
+MINOR = f"Двірник: «Хто тут шумить серед ночі?» {VOCATIVE['ustyna']}, це ви?"
+BUDGET = f"Двірник кашлянув і пішов. {VOCATIVE['bruno']}, відчиніть.\nАКТ 2\nМУТАЦІЯ: годинник завела сусідка"
+END = "Годинник пішов, і всі розходяться по домівках.\nКІНЕЦЬ"
+SAID = ("Сходи скриплять", "Двірник", "двірник", "Годинник пішов", "годинник завела", "Хто тут шумить")
+
+
+class GMScript:
+    """His responder faked (Opus on Max): a reply by why he is called; the reasons kept, in order."""
+    blocked = None
+
+    def __init__(self, replies: dict[str, list[str]]):
+        self.replies, self.reasons = replies, []
+
+    def muted(self) -> bool:
+        return False
+
+    async def respond(self, turn):
+        assert turn.kind == "gm"
+        reason = next(r for r, why in GM_WHY.items() if turn.instruction.endswith(why))
+        self.reasons.append(reason)
+        left = self.replies.get(reason, [])
+        return Reply(left.pop(0) if len(left) > 1 else left[0]) if left else None
+
+
+@pytest.fixture
+def staged(tmp_path):
+    t = Theatre(tmp_path, gm=True)
+    gm = t.members["claude"]
+    gm.gm_every_n, gm.gm_silence_s = 4, 15
+    gm.responder = GMScript({"opening": [OPENING], "minor": [MINOR], "budget": [BUDGET, "PASS"],
+                             "every": ["PASS"], "named": ["PASS"], "cap": [END]})
+    return t
+
+
+def test_a_play_runs_under_the_game_master_from_the_curtain_to_its_end(staged, caplog):
+    caplog.set_level("DEBUG")
+
+    async def go():
+        t, gm = staged, staged.members["claude"]
+        # «Завіса!»: his process writes the run, then the cast line goes out — it chooses no actor
+        await t.say(STAGE, OWNER, "Завіса!")
+        start = t.clock.ms
+        eid = await t.gm_says()
+        assert t.bodies[eid] == CAST_LINE and t.chosen(eid) == []
+        (name, run), = t.runs().items()
+        assert (name, run.status, run.act) == (f"octet-{start}.run.json", "running", 1)
+        assert all(a.play_now()[0].key == f"octet@{start}" for a in t.members.values())
+        # the watcher's second: his opening, its «АКТ 1» hidden
+        assert await gm.gm_tick() == "opening"
+        eid = await t.gm_says(eid)
+        assert t.bodies[eid] == OPENING.split("\n")[0]
+        spoken: dict[str, int] = dict.fromkeys(ACTORS, 0)
+        by_name = 0
+        for step in range(80):
+            got = t.chosen(eid)
+            if not got:
+                break
+            assert len(got) == 1                                      # exactly one actor follows each line
+            lp = got[0]
+            named = next((x for x in ACTORS if VOCATIVE[x] in t.bodies[eid]), None)
+            if named is not None and spoken[named] < ACTOR_LINES:
+                assert lp == named                                    # by the character's name
+                by_name += 1
+            spoken[lp] += 1
+            nxt = ACTORS[(ACTORS.index(lp) + 1) % len(ACTORS)]
+            text = f"Репліка {step}: десь кашляє двірник." if step == 2 else f"Репліка {step}: а ти, {VOCATIVE[nxt]}?"
+            eid = await t.answer(lp, eid, text)
+            if step == 2:
+                assert t.chosen(eid) == []                            # a minor character: his to play
+            eid = await t.gm_says(eid)
+            if step == 2:
+                assert t.bodies[eid] == MINOR
+            if step == 5:                                             # the audience names him on the Stage: PASS
+                assert t.chosen(await t.say(STAGE, OWNER, "Клоде, що там далі?")) == []
+                assert await t.gm_says(eid) == eid
+            if step == 7:                                             # Agora meanwhile: answered off the Stage
+                await t.say(ROOM, OWNER, "Як минає ваш вечір?")
+                assert gm._reply_pending
+                assert not any(t.members[x]._reply_pending for x in ACTORS if x != "lili")
+                t.cancel()
+                gm._reply_pending = False
+                await t.settle()
+        assert spoken == dict.fromkeys(ACTORS, ACTOR_LINES)             # every actor reached, each to its own cap
+        assert by_name >= 12
+        reasons = gm.responder.reasons
+        assert reasons[0] == "opening" and reasons[-1] == "cap"
+        assert {"minor", "named", "every", "budget"} <= set(reasons) and reasons.count("budget") == 1
+        assert t.bodies[eid] == END.split("\n")[0]                     # his resolution, the play's last line
+        run = t.runs()[f"octet-{start}.run.json"]
+        assert (run.status, run.act, run.lines) == ("done", 2, 24)
+        (act2_ms, mutation), = run.mutations
+        assert run.acts == ((1, start), (2, act2_ms)) and mutation == "годинник завела сусідка"
+        sent = [c.kwargs["content"]["body"] for c in gm.client.room_send.await_args_list
+                if c.kwargs["room_id"] == STAGE]
+        assert not any(w in b for b in sent for w in ("АКТ", "МУТАЦІЯ", "КІНЕЦЬ"))  # his hidden lines never sent
+        for lp in ("hermes", "kit"):                                   # silent there, always
+            assert STAGE not in [c.kwargs["room_id"] for c in t.members[lp].client.room_send.await_args_list]
+        assert all(a.play_now() is None for a in t.members.values())
+        # each actor remembers the play once
+        for lp in ACTORS:
+            assert await t.members[lp].play_tick() == (0 if lp == "lili" else 1)
+            assert await t.members[lp].play_tick() == 0
+        assert await gm.gm_tick() is None
+        # a second run: its own file, stopped by the owner's «Стоп»
+        await t.say(STAGE, OWNER, "Завіса!")
+        second = t.clock.ms
+        eid = await t.gm_says()
+        assert t.bodies[eid] == CAST_LINE
+        await t.say(STAGE, OWNER, "Стоп")
+        runs = t.runs()
+        assert (runs[f"octet-{second}.run.json"].status, runs[f"octet-{start}.run.json"].status) == ("stopped", "done")
+        assert all(a.play_now() is None for a in t.members.values())
+        t.cancel()
+
+    asyncio.run(go())
+    for secret in (*SECRETS, *SAID, "Репліка", "Дійові особи", EP["turn"]["response"]["body"]["reply"][:20]):
+        assert secret not in caplog.text, secret
+    for done in ("play: started octet", "play: act 2", "play: mutation", "play: done (24 lines)",
+                 "play: stopped octet (0 lines)"):
+        assert done in caplog.text, done
+
+
+@pytest.mark.canon
+def test_the_plays_in_the_private_canon_parse_and_fit():
+    """The test play for the owner's live check (AGORA-300), and any play beside it: approved, parsed, no problem at
+    `PLAY_ACTOR_LINES`' default, every actor a member who plays on the Stage. Only ids and counts in a failure."""
+    files = sorted(CANON_PLAYS.glob("*.md"))
+    plays = [parse_play(p.read_text(encoding="utf-8"), p.stem) for p in files]
+    assert any(play.status == "approved" for play in plays)
+    for play in plays:
+        assert check_play(play, 120) == [], play.id
+        unfit = [lp for lp in play.actors if lp not in ROSTER or ROSTER[lp].type in ("creature", "herald")
+                 or ROSTER[lp].can("gm")]
+        assert unfit == [], play.id

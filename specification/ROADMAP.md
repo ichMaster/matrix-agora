@@ -4911,7 +4911,7 @@ Design: radio-theatre.md §Кіра, Устина and Лілі on the Stage, §T
 
 ### v10.2 — Claude the game master: a play from «Завіса!» to «КІНЕЦЬ»
 
-**Status:** ⏳ planned.
+**Status:** 🔄 in progress — built (AGORA-295…300, 2026-12-08), the test play in the private canon; next: the deploy and the owner's live test (AGORA-301), then the review and `v10.2.0`.
 
 **Goal:** Claude runs a play: he opens it and names the cast, narrates, plays the minor characters, moves through the
 acts, may mutate the plot, and ends it. A short test play, written by Claude Code, runs live on the Stage.
@@ -4932,7 +4932,8 @@ Design: radio-theatre.md §Claude the game master.
   `GM_BRIEF` (`agents/logic.py`).
 - **One move per call:** `PASS`, narrate, an event, a minor character in his own voice, the next act, or a mutation.
 - **Hidden lines** (`stage_marks`, pure): «АКТ N», «МУТАЦІЯ: …», «КІНЕЦЬ», read and never sent; they go to
-  `state/plays/<id>.run.json`, written by his process alone.
+  the run's own state, `state/plays/<id>-<started_ms>.run.json` (a run's identity), written by his process
+  alone.
 - **The subscription:** Opus on Max, usage kind `gm`; the rate-limit breaker of v4.4 ends a play with «Вистава
   переривається.» and `stopped`.
 - **The test play:** a short play (3 acts, a few lines for each actor), written by Claude Code into
