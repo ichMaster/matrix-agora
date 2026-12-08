@@ -56,7 +56,7 @@ def test_the_play_file_is_read_whole():
 @pytest.mark.parametrize("change,reason", [
     (lambda t: t.replace("# Ключ від горища\n", ""), "no title"),
     (lambda t: t.replace("Статус: approved", "Статус: maybe"), "unknown status"),
-    (lambda t: t.replace("Статус: approved\n", ""), "unknown status"),
+    (lambda t: t.replace("Статус: approved\n", ""), "no status"),
     (lambda t: t.replace("## Ядро\nКлюч украв сусід знизу; доказ — пилюка на рукаві.\n", "## Ядро\n"),
      "missing section: Ядро"),
     (lambda t: t.split("## Акти")[0], "missing section: Акти"),
@@ -157,6 +157,19 @@ def test_a_malformed_running_play_is_no_play_and_logs_only_its_id(tmp_path, capl
     with caplog.at_level("INFO"):
         assert running_play(tmp_path, tmp_path) is None
     assert "x" in caplog.text and "Ключ" not in caplog.text and "Соломія" not in caplog.text
+
+
+@pytest.mark.parametrize("change,secret", [
+    (lambda t: t.replace("## Епізодичні", "## Таємна вежа"), "Таємна вежа"),
+    (lambda t: t.replace("Статус: approved", "Статус: шепіт"), "шепіт"),
+])
+def test_a_malformed_plays_reason_in_the_log_holds_none_of_its_text(tmp_path, caplog, change, secret):
+    """Code review v10.1 #5: a play is private canon — a heading or a status of the file never reaches the log, only
+    its id and the kind of the problem."""
+    (tmp_path / "y.md").write_text(change(PLAY), encoding="utf-8")
+    with caplog.at_level("INFO"):
+        assert load_play("y", tmp_path, tmp_path) is None
+    assert "y cannot be read" in caplog.text and secret not in caplog.text
 
 
 def test_a_play_is_parsed_again_only_when_its_file_changes(tmp_path):

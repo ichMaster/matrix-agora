@@ -130,7 +130,7 @@ def parse_play(text: str, play_id: str = "") -> Play:
         if (m := _SECTION_RE.match(line)) and not line.startswith("###"):
             name = m.group(1)
             if name not in SECTIONS:
-                raise PlayError(f"an unknown section: {name}")
+                raise PlayError("an unknown section")  # never its heading: the play is private (code review v10.1 #5)
             current = name
             continue
         if current is None:
@@ -142,7 +142,7 @@ def parse_play(text: str, play_id: str = "") -> Play:
         raise PlayError("no title")
     status = fields.get("Статус", "")
     if status not in STATUSES:
-        raise PlayError(f"an unknown status: {status or 'none'}")
+        raise PlayError("an unknown status" if status else "no status")
     for name in REQUIRED:
         if not "\n".join(sections[name]).strip():
             raise PlayError(f"a missing section: {name}")
