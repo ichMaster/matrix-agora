@@ -4820,7 +4820,8 @@ generating the issues.
 - **The phases** (the owner, 2026-12-08: «давай зробимо декілька версій зараз в фазі 10 і мета це зробити першу пьєсу спочатку вже прописану наперед і узгоджену мною і по ній подивитись як все працює і потім вже додати функціонал генеруваня сценарія пьєеси»):
   - the Stage, the game master and the recording first (v10.1–v10.3);
   - then the first play, written in advance and agreed by the owner, to see on it how everything works (v10.4);
-  - only then Hermes writing plays himself (v10.5).
+  - only then Hermes writing plays himself, his first played live by the actors and recorded (v10.5; the owner,
+    2026-12-08: «в 10.5 має бути перша пьєса згенерована акторами», Hermes writing it and the actors playing it).
 
   The draft's first proposed phase, the three new personas, shipped as v5.5.
 - **The owner's decisions** (2026-12-08):
@@ -5015,7 +5016,8 @@ Design: radio-theatre.md §The first play, written in advance.
 **Status:** ⏳ planned.
 
 **Goal:** asked in his room, Hermes writes a play himself, in the form the first play was written in, and the owner
-approves it.
+approves it. His first play is then played live by the actors and recorded, as the first play was in v10.4 (the owner,
+2026-12-08: «в 10.5 має бути перша пьєса згенерована акторами»; Hermes writes it, the actors play it).
 
 Design: radio-theatre.md §Hermes the playwright.
 
@@ -5029,10 +5031,14 @@ Design: radio-theatre.md §Hermes the playwright.
 - **His check before showing it** (`check_play`, the clues, every actor's part); the owner's changes and approval in
   the same conversation.
 - «Завіса!» opens the latest `approved` play, his or the canon's.
+- **The premiere of his first play:** the eight actors play it live on the Stage from «Завіса!» to «КІНЕЦЬ», Hermes
+  records it, and a report in `docs/` gives the same numbers as v10.4's, set beside the first play's: lines per actor,
+  the game master's calls and mutations, the voice's characters, the time and the cost by kind (now with `play`).
 
 **DoD:**
-- (Manual, owner) Hermes writes a play on request and revises it once at his word; the approved play is played and
-  recorded.
+- (Manual, owner) Hermes writes a play on request and revises it once at his word.
+- (Manual, owner) His first approved play is played by the actors to its end, and its recording is in Hermes's room.
+- (Manual, owner) The owner has read the report beside the first play's.
 
 **Tests:** the skill's marker line validated; the play file checked before it is shown; the approval sets the status;
 nothing of the room in the file.
