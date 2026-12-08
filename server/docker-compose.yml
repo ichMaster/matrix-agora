@@ -224,6 +224,7 @@ services:
       # the room and the turn settings every agent computes from — interpolated from the shared .env, so Claude can
       # never drift from the others (v4.4 review #5); only these names, never a secret of the shared file
       ROOM_ID: ${ROOM_ID:-}
+      STAGE_ROOM_ID: ${STAGE_ROOM_ID:-}            # v10.1: the Stage — he is invited, silent there until v10.2
       OWNER: ${OWNER:-}
       TIMEZONE: ${TIMEZONE:-Europe/Kyiv}
       HISTORY_N: ${HISTORY_N:-40}

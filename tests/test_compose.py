@@ -288,9 +288,10 @@ def test_deploy_syncs_claudes_env_file_privately_and_it_never_enters_an_image():
 
 def test_claude_takes_the_room_and_the_turn_settings_from_the_shared_file():
     """Review #5: every agent computes waves and reservations from the same settings (no coordination), so Claude's
-    service interpolates them from the shared .env — a single source; his own file holds only his own."""
+    service interpolates them from the shared .env — a single source; his own file holds only his own. v10.1: the
+    Stage's room too — without it he would leave the Stage's invite as a room not his."""
     env = SERVICES["claude"]["environment"]
-    for key in ("ROOM_ID", "OWNER", "TIMEZONE", "HISTORY_N", "REPLY_MAX_TOKENS", "MAX_BOT_TURNS", "OWNER_REPLIERS",
+    for key in ("ROOM_ID", "STAGE_ROOM_ID", "OWNER", "TIMEZONE", "HISTORY_N", "REPLY_MAX_TOKENS", "MAX_BOT_TURNS", "OWNER_REPLIERS",
                 "FALLBACK_S", "BOT_REPLY_P", "REPLY_DELAY_S", "BOT_WINDOW_S", "CAT_REACT_P", "CAT_PURR_P",
                 "CLAUDE_HISTORY_N", "CLAUDE_NEWS_EVERY_S", "CLAUDE_NEWS_IDLE_S", "CLAUDE_NEWS_PER_DAY",
                 "CLAUDE_NEWS_HOURS"):
