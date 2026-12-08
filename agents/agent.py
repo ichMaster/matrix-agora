@@ -399,6 +399,7 @@ from agents.topics import parse_topics, topics_request, topics_section
 from agents.turns import (
     claude_mode,
     decide_reply,
+    decide_stage_reply,
     fallback_due,
     fallback_replier,
     is_latest,
@@ -1240,9 +1241,60 @@ class Agent:
             return
         self.on_stage_line(event.sender, event.body, event_id, now_ms, playing)
 
+    def decide_stage(self, sender: str, text: str, event_id: str, playing):
+        """The Stage's turn rule for one line of the running play (`decide_stage_reply`), over the Stage's own
+        timeline since the run's start."""
+        run, play = playing
+        return decide_stage_reply(sender, text, event_id, self.cfg, self.me, self.roster, play,
+                                  self.stage.timeline(run.started_ms), actor_lines=self.play_actor_lines,
+                                  reply_p=self.play_reply_p, reply_delay_s=self.reply_delay_s, rng=self.rng)
+
     def on_stage_line(self, sender: str, text: str, event_id: str, now_ms: int, playing) -> None:
-        """A handled Stage line, as it is about to be decided on (AGORA-289: the Stage's turn rules)."""
-        log.info("silent: the stage's turns are not here yet")
+        """A handled Stage line: the Stage's turn rule, then this actor's line scheduled — its trigger re-checked at
+        fire time (R3: still the Stage's latest line, the same play still running). A newer line that chooses this
+        actor again coalesces into the reply on its way and becomes what it answers."""
+        decision = self.decide_stage(sender, text, event_id, playing)
+        if not decision.reply:
+            log.info("silent: %s (stage)", decision.reason)
+            return
+        if self.stage.pending:
+            self.stage.pending_trigger = event_id
+            log.info("stage reply: %s — coalesced into the pending reply", decision.reason)
+            return
+        log.info("stage reply: %s (in %.1fs)", decision.reason, decision.delay_s)
+        self.stage.pending, self.stage.pending_trigger = True, event_id
+        self._spawn(self.stage_reply_later(playing[0].play, decision.delay_s))
+
+    def stage_current(self, trigger: str | None, play_id: str) -> bool:
+        """R3 on the Stage: the play that chose this actor still runs and the line it answers is still the Stage's
+        latest — no wave there."""
+        playing = self.play_now()
+        if not trigger or playing is None or playing[0].play != play_id:
+            return False
+        return is_latest(self.stage.timeline(playing[0].started_ms), trigger)
+
+    async def stage_reply_later(self, play_id: str, delay_s: float) -> None:
+        try:
+            if delay_s > 0:
+                await asyncio.sleep(delay_s)
+            for _ in range(3):  # a line that coalesced during generation gets its own pass, as in Agora
+                trigger = self.stage.pending_trigger
+                if not self.stage_current(trigger, play_id):
+                    log.info("silent: moved on (stage)")
+                    return
+                sent = await self.stage_reply(trigger, play_id, delay_ms=round(delay_s * 1000))
+                if sent or self.stage.pending_trigger == trigger:
+                    return
+                log.info("stage reply: a newer line arrived while generating — answering it")
+        except Exception:
+            log.exception("stage reply failed (bot keeps running)")
+        finally:
+            self.stage.pending, self.stage.pending_trigger = False, None
+
+    async def stage_reply(self, trigger: str, play_id: str, delay_ms: int | None = None) -> bool:
+        """This actor's line on the Stage (AGORA-290). Returns whether a line was sent."""
+        log.info("silent: the actor's line is not here yet (stage)")
+        return False
 
     async def stage_backfill(self, from_token: str) -> None:
         """The Stage's window survives a restart: its last text lines, never answered. A creature never joins it."""

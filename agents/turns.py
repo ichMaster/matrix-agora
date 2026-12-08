@@ -14,6 +14,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 
 from agents.config import AgentConfig
+from agents.plays import Play, play_cap, stage_names
 from agents.roster import Member, speakers
 
 PASS_RE = re.compile(r"^\W*PASS\W*$")
@@ -260,6 +261,82 @@ def decide_reply(
             return ReplyDecision(False, reason="probability")
         return ReplyDecision(True, delay(), "next-speaker")
     return ReplyDecision(False, reason="not-allowlisted")
+
+
+# --- v10.1: the Stage's turns ------------------------------------------------------------------------------------
+def _names_any(text: str, forms: Iterable[str]) -> bool:
+    """`mentions` without a Matrix id: the text names one of `forms`, as a whole word."""
+    low = text.lower()
+    return any(re.search(rf"(?<!\w){re.escape(f)}(?!\w)", low) for f in forms if f)
+
+
+def stage_lines(timeline: list[Entry], member: Member) -> int:
+    """A member's lines in the Stage's timeline (since the run's start) — what its cap counts."""
+    return sum(1 for name, *_ in timeline if name == member.name)
+
+
+def stage_order(event_id: str, sender_id: str, text: str, cast: list[Member], play: Play) -> tuple[list[str], set[str]]:
+    """R2 on the Stage: the cast but the sender in the order the turn goes — the actors whose characters the line names
+    first, else those it names by their own names, each group by `rank`; then the rest by `rank`. With the localparts
+    the line named. A line that names no actor but a minor character (`## Епізодичні`) has no order: the game master
+    plays it (v10.2)."""
+    names = stage_names(play)
+    others = [m for m in cast if m.user_id != sender_id]
+    by_role = [m for m in others if _names_any(text, names.get(m.localpart, ()))]
+    by_own = [m for m in others if mentions(text, m.name_forms, m.user_id)]
+    first = by_role or by_own
+    if not first and _names_any(text, play.minors):
+        return [], set()
+    called = {m.localpart for m in first}
+    return rank(event_id, first) + rank(event_id, [m for m in others if m.localpart not in called]), called
+
+
+def decide_stage_reply(
+    sender: str,
+    text: str,
+    event_id: str,
+    cfg: AgentConfig,
+    me: Member,
+    roster: Mapping[str, Member],
+    play: Play,
+    stage_timeline: list[Entry],
+    *,
+    actor_lines: int,
+    reply_p: float,
+    reply_delay_s: float,
+    rng: Callable[[], float],
+) -> ReplyDecision:
+    """v10.1 — the who-replies rule for one allowlisted line of the Stage while `play` runs; `stage_timeline` is the
+    Stage's own timeline since the run's start, the line itself included. Only the cast speaks there; the owner is
+    only the audience (R1 never runs); R2 chooses the one next actor (`stage_order`); no wave limit; an actor at
+    `actor_lines` of its own lines passes the turn to the next in order, and at the play's cap (that × the cast) no
+    actor speaks; a named actor always answers, an unnamed one rolls `reply_p`. Agora's `decide_reply` is
+    untouched."""
+    def delay() -> float:
+        return 1.0 + rng() * max(reply_delay_s - 1.0, 0.0)
+
+    cast = [roster[lp] for lp in play.actors if lp in roster and roster[lp].mode != "none"]
+    if me.localpart not in {m.localpart for m in cast}:
+        return ReplyDecision(False, reason="not-in-cast")
+    if sender == cfg.owner:
+        return ReplyDecision(False, reason="audience")
+    if sender == me.user_id:
+        return ReplyDecision(False, reason="own-message")
+    if sum(stage_lines(stage_timeline, m) for m in cast) >= play_cap(play, actor_lines):
+        return ReplyDecision(False, reason="play-cap")
+    order, called = stage_order(event_id, sender, text, cast, play)
+    if not order:
+        return ReplyDecision(False, reason="minor-character")
+    by_lp = {m.localpart: m for m in cast}
+    free = [lp for lp in order if stage_lines(stage_timeline, by_lp[lp]) < actor_lines]
+    if not free or free[0] != me.localpart:
+        # my own cap handed the turn on only when the turn would have been mine before the actor it went to
+        passed = (stage_lines(stage_timeline, me) >= actor_lines
+                  and (not free or order.index(me.localpart) < order.index(free[0])))
+        return ReplyDecision(False, reason="actor-cap" if passed else "not-next-speaker")
+    if me.localpart not in called and rng() >= reply_p:
+        return ReplyDecision(False, reason="probability")
+    return ReplyDecision(True, delay(), "named-on-stage" if me.localpart in called else "next-on-stage")
 
 
 def ambient_draw(event_id: str, text: str, m: Member, react_p: float, purr_p: float,
