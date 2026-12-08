@@ -1,3 +1,38 @@
+Version 10.2.0 (2026-12-08)
+---------------------------
+- Claude the game master (phase v10.2, AGORA-295…301): the owner's
+  «Завіса!» in the Stage opens the latest approved play and names its
+  cast («Дійові особи і виконавці: …»); Claude narrates, plays the minor
+  characters and moves the acts by hidden lines the room never sees
+  («АКТ N», «МУТАЦІЯ: …», «КІНЕЦЬ»); «Стоп» stops a run; the play's cap
+  closes it; the subscription's breaker ends it with «Вистава
+  переривається.». One call at a time (usage kind `gm`, Opus on Max),
+  called by `gm_due`: the opening, the cap, the owner naming him, a
+  minor character, an act's budget, PLAY_GM_EVERY_N (4) actor lines,
+  PLAY_GM_SILENCE_S (15) of silence. The capability `gm`, one member's.
+- A run's identity: one state file per run,
+  state/plays/<play>-<started_ms>.run.json, written by Claude's process
+  alone with its acts and mutations; each actor remembers each run once
+  (code review v10.1 #6).
+- Agora during a play: the cast is out of Agora's ranking, so the
+  owner's unnamed line there is answered by the members off the Stage
+  (code review v10.1 #3).
+- Лілі on the Stage across a restart: the play's lines she missed reach
+  Lumi in their order (code review v10.1 #7); and, from the owner's live
+  test, her Stage lines in her own voice from Lumi (LILI_VOICE_ID,
+  eleven_v4_turbo) — her Agora lines stay text.
+- The short test play «Останній трамвай» in the private canon, checked
+  by a `canon` test; a whole play under the game master through every
+  member's process in tests/test_stage_play.py.
+- Code review fixes: an act's budget moves the act (or ends the play in
+  the last act) whatever he wrote, and no act past the play's last; a
+  Stage nobody answers ends the play after three quiet calls
+  (`stalled`), never a call every 15 s; a run no actor spoke in is never
+  remembered.
+- The owner's live checks confirmed («все працює, Лілі говорить, йдемо
+  далі»): the test play ran all three acts to its resolution (27 lines),
+  «Стоп» stopped a second run, the actors remember it in Agora.
+
 Version 10.1.0 (2026-12-08)
 ---------------------------
 - The Stage, Agora's second room (phase v10.1, AGORA-287…294):
