@@ -25,6 +25,12 @@ SECRETS = ("Ключ", "Соломі", "Остап", "Віра", "пилюка",
 
 @pytest.fixture
 def gm(tmp_path, monkeypatch):
+    return make_gm(tmp_path, monkeypatch)
+
+
+def make_gm(tmp_path, monkeypatch):
+    """Claude's agent with `gm`, on the real roster, the made-up play in his canon; what he sends kept with the run
+    files that stood at that moment."""
     for k in [k for k in os.environ if k.startswith(("ANTHROPIC_", "CLAUDE_CODE_USE_"))]:
         monkeypatch.delenv(k)
     monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "oat")

@@ -161,6 +161,8 @@ from agents.logic import (
     CLAUDE_NEWS_BRIEF,
     CREATURE_RULES,
     CUT_LAYERS,
+    GM_BREAK_LINE,
+    GM_BRIEF,
     SOFT_LINE,
     append_history,
     asked_section,
@@ -170,6 +172,7 @@ from agents.logic import (
     cut_openings,
     drop_repeats,
     fit_budget,
+    gm_instruction,
     history_entry,
     instruction_and_start,
     is_edit,
@@ -281,6 +284,7 @@ from agents.plays import (
     CANON_PLAYS,
     PLAY_SUMMARY_WORDS,
     STAGE_MARK,
+    apply_marks,
     cast_line,
     check_play,
     end_run,
@@ -289,11 +293,13 @@ from agents.plays import (
     is_stop,
     latest_approved,
     load_play,
+    play_cap,
     play_journal_line,
     play_summary_request,
     running_play,
     save_run,
     stage_label,
+    stage_marks,
     start_run,
 )
 from agents.private import (
@@ -421,6 +427,7 @@ from agents.turns import (
     decide_stage_reply,
     fallback_due,
     fallback_replier,
+    gm_due,
     is_latest,
     is_purr,
     owner_speakers,
@@ -1040,6 +1047,11 @@ class Agent:
         self.stage = StageRoom()
         self._play_waited: str | None = None  # v10.1: the play nobody speaks first during, said once
         self.plays_canon = CANON_PLAYS
+        # v10.2 — the game master (`gm`): one call at a time; the run he follows and when his last call began (None: he
+        # opened it and his opening is due)
+        self._gm_pending = False
+        self._gm_run: str | None = None
+        self._gm_last_call: int | None = None
 
     async def login(self) -> None:
         await matrix_login(self.client, self.cfg.localpart, self.cfg.password, self.cfg.state_file)
@@ -1300,6 +1312,8 @@ class Agent:
             self.stop_play(*playing, now_ms)
         elif owner and is_start(text):
             log.info("play: already running")
+        else:
+            self._spawn(self.gm_tick())  # a line can call him at once — the watcher's 1 s aside
 
     def open_play(self, event_id: str, now_ms: int):
         """«Завіса!»: the latest approved play, if it fits — `check_play` with `PLAY_ACTOR_LINES` and every actor a
@@ -1321,6 +1335,7 @@ class Agent:
             return None
         run = start_run(play.id, now_ms)
         save_run(self.plays_dir, run)
+        self._gm_run, self._gm_last_call = run.key, None  # his opening is due (`gm_due`: `opening`)
         names = {lp: self.roster[lp].name for lp in play.actors}
         self._spawn(self.send_line(self.cfg.stage_room_id, cast_line(play, names), event_id, answering=event_id))
         log.info("play: started %s", play.id)
@@ -1336,6 +1351,130 @@ class Agent:
         lines = self.play_lines(run, play)
         save_run(self.plays_dir, end_run(run, "stopped", now_ms, lines))
         log.info("play: stopped %s (%d lines)", run.play, lines)
+
+    async def gm_watcher(self) -> None:
+        """v10.2 — every second while he may run a play: his triggers (`gm_tick`). The idle watcher's 30 s is far too
+        coarse for `PLAY_GM_SILENCE_S`."""
+        while True:
+            await asyncio.sleep(1)
+            try:
+                await self.gm_tick()
+            except Exception:
+                log.exception("gm tick failed (bot keeps running)")
+
+    def _gm_cut(self) -> bool:
+        """His subscription's breaker (v4.4): blocked, or muted at the rate limit."""
+        r = self.responder
+        muted = getattr(r, "muted", None)
+        return bool(getattr(r, "blocked", None)) or bool(callable(muted) and muted())
+
+    async def gm_tick(self) -> str | None:
+        """While a play runs: why the game master is called now (`gm_due` over the Stage's lines since its start), then
+        his move — one call at a time. A run he did not open (a restart mid-play) is followed from now, never opened
+        again. The reason he was called, or None."""
+        if not (self.started and self.cfg.can("gm")) or self._gm_pending:
+            return None
+        playing = self.play_now()
+        if playing is None:
+            self._gm_run, self._gm_last_call = None, None
+            return None
+        run, play = playing
+        if self._gm_run != run.key:
+            self._gm_run, self._gm_last_call = run.key, self.clock()
+        cast = [self.roster[lp] for lp in play.actors if lp in self.roster]
+        lines = [(line.speaker, line.ts_ms, line.text) for line in self.stage.since(run.started_ms)]
+        now_ms = self.clock()
+        reason = gm_due(lines, play=play, run=run, cast=cast, gm=self.me, owner_name=self.names.get(self.cfg.owner, "Ich"),
+                        now_ms=now_ms, last_call_ms=self._gm_last_call, pending=self._gm_pending,
+                        actor_lines=self.play_actor_lines, every_n=self.gm_every_n, silence_s=self.gm_silence_s)
+        if reason is None:
+            return None
+        self._gm_pending, self._gm_last_call = True, now_ms
+        try:
+            await self.gm_move(run, play, reason)
+        finally:
+            self._gm_pending = False
+        return reason
+
+    async def gm_move(self, run, play, reason: str) -> bool:
+        """One move of the game master (kind `gm`, his own responder — Opus on Max): his brief, the play whole and his
+        run (`gm_instruction`), the Stage's window of the play (`CLAUDE_HISTORY_N`). His hidden lines are taken out
+        before every other check and applied to the run after his text goes out (in voice); a reply of them alone
+        sends nothing; a play that ended meanwhile drops both. At `cap` the play ends `done` after his call; the
+        breaker ends it with «Вистава переривається.» and `stopped`. Never a word of a line in a log. Whether a line
+        went out."""
+        room_id = self.cfg.stage_room_id
+        if self._gm_cut():
+            await self.gm_break(run, play)
+            return False
+        names = {lp: self.roster[lp].name for lp in play.actors if lp in self.roster}
+        actors = set(names.values())
+        acted = [line for line in self.stage.since(run.started_ms) if line.speaker in actors]
+        in_act = sum(1 for line in acted if line.ts_ms > run.act_started_ms)
+        prompt = gm_instruction(self.brief(GM_BRIEF), play, run, names, reason, in_act, len(acted),
+                                play_cap(play, self.play_actor_lines))
+        lines = self.stage.window(run.started_ms, max(self.wide_n, self.history_n))
+        said = [text for speaker, text in lines if speaker == self.cfg.name]
+        marks: list = []
+        sent = False
+        try:
+            await self.client.room_typing(room_id, True)
+            text = await self._compose(prompt, lines=lines, kind="gm", said=said, marks=marks)
+            if text is None and not marks and self._gm_cut():
+                await self.gm_break(run, play)
+                return False
+            playing = self.play_now()
+            if playing is None or playing[0].key != run.key:
+                log.info("silent: the play is over (gm)")
+                return False
+            if text is not None and same_message(text, self.stage.last_sent):
+                log.info("silent: duplicate of my previous message (stage)")
+                text = None
+            if text is not None and outs_a_persona(text, self.personas, on_stage=True):
+                log.info("silent: would out a persona (stage)")
+                text = None
+            if text is not None:
+                self.stage.last_sent = text
+                await self.send_line(room_id, text, f"gm:{run.key}:{len(acted)}")
+                sent = True
+        finally:
+            await self.client.room_typing(room_id, False)
+        self._gm_apply(run, play, marks, reason)
+        return sent
+
+    def _gm_apply(self, run, play, marks: list, reason: str) -> None:
+        """His hidden lines on the run as it stands now — and at `cap` its end, «КІНЕЦЬ» or not; logged by kind and
+        count alone."""
+        playing = self.play_now()
+        if playing is None or playing[0].key != run.key:
+            return
+        run = playing[0]
+        now_ms, lines = self.clock(), self.play_lines(run, play)
+        moved = apply_marks(run, marks, now_ms, lines)
+        if reason == "cap" and moved.status == "running":
+            moved = end_run(moved, "done", now_ms, lines)
+        if moved == run:
+            return
+        save_run(self.plays_dir, moved)
+        if moved.act != run.act:
+            log.info("play: act %d", moved.act)
+        for _ in moved.mutations[len(run.mutations):]:
+            log.info("play: mutation")
+        if moved.status != "running":
+            log.info("play: %s (%d lines)", moved.status, lines)
+
+    async def gm_break(self, run, play) -> None:
+        """The breaker (v4.4's limit) during a play: a short line from code, then `stopped`."""
+        playing = self.play_now()
+        if playing is None or playing[0].key != run.key:
+            return
+        try:
+            await self.send_line(self.cfg.stage_room_id, GM_BREAK_LINE, f"gm:{run.key}:break")
+        except Exception:
+            log.exception("play: the breaker's line failed")
+        lines = self.play_lines(run, play)
+        save_run(self.plays_dir, end_run(playing[0], "stopped", self.clock(), lines))
+        log.info("play: stopped %s (breaker, %d lines)", run.play, lines)
 
     def _remember_stage_line(self, speaker: str, text: str, ts_ms: int, event_id: str) -> None:
         """v10.1 (AGORA-292) — an actor of the running play keeps each of its lines (its own too) as the play's: in its
@@ -5386,7 +5525,8 @@ class Agent:
 
     async def _compose(self, prompt: str, max_words: int | None = None, lines: list | None = None,
                        effort: str | None = None, toolset: str | None = None, kind: str = "reply",
-                       responder=None, shots: list | None = None, said: list[str] | None = None) -> str | None:
+                       responder=None, shots: list | None = None, said: list[str] | None = None,
+                       marks: list | None = None) -> str | None:
         """One model call → the line as it would be sent, or None (logged): never half a sentence, never another's
         words, PASS honoured, the creature's word cap applied (`max_words` overrides it: a telegram's joke). `said`
         (v9.2.1): the lines already said — a part of the reply that copies one is dropped (`drop_repeats`); when
@@ -5406,6 +5546,12 @@ class Agent:
         if reply is None:
             return None  # already logged
         text = reply.text
+        if marks is not None:  # v10.2: the game master's hidden lines, out before every other check — never sent
+            text, found = stage_marks(text)
+            marks.extend(found)
+            if not text:
+                _silent("only hidden lines")
+                return None
         backup = responder is not None and responder is self.fallback_responder
         if self.facts_dir is not None:  # v5.8: the «ЗАПАМ'ЯТАЙ: …» line is kept, never sent — on every path
             text, asked = split_marker(text)
@@ -5839,6 +5985,8 @@ class Agent:
         watcher = asyncio.create_task(self.idle_watcher())
         stop_task = asyncio.create_task(stop.wait())
         tasks = [sync_task, watcher, stop_task]
+        if self.cfg.can("gm") and self.cfg.stage_room_id:  # v10.2: the game master's triggers, every second
+            tasks.append(asyncio.create_task(self.gm_watcher()))
         if self.telegram is not None:  # v5.7: her bot, polled beside the sync
             if ((self.cfg.can("fallback") or self.cfg.can("photos_fal"))  # v5.14: the owner's chat only
                     and not await self.telegram.set_commands(self.telegram_owner,

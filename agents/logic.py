@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 from agents.config import AgentConfig
 from agents.emotion import TAG_RE
-from agents.plays import Play, actor_card
+from agents.plays import Play, Run, actor_card, play_text
 
 # v4.2 — the cat's extra reply rules (a creature): one short line, few words, the sky or a shell line as text only
 CREATURE_RULES = (
@@ -68,6 +68,9 @@ CLAUDE_NEWS_BRIEF = (
 BANNED_RE = re.compile(
     r"\b(бот\w*|робот(?:ом)?|модел\w*|штучн\w*|нейро\w*|агент\w*|персонаж\w*|ai|ші|llm|gemini|асистент\w*"
     r"|bots?|models?|agents?)\b", re.IGNORECASE)
+# v10.2 — on the Stage a character («персонаж») is the play's word, not a slur on anyone's nature: the game master's
+# guard there keeps every other word of the list
+STAGE_BANNED_RE = re.compile(BANNED_RE.pattern.replace("|персонаж\\w*", ""), re.IGNORECASE)
 SENTENCE_SPLIT = re.compile(r"(?<=[.!?…])\s+|\n+")
 # Who a sentence can point at besides the speaker: you, we, everyone, he/she/they (review #4).
 OTHERS_RE = re.compile(r"\b(ти|тебе|тобі|тобою|ви|вас|вам|вами|ми|нас|нам|нами|всі|усі|він|вона|вони)\b",
@@ -129,15 +132,17 @@ def without_outing(text: str, personas: Iterable) -> str:
     return "".join(kept).strip()
 
 
-def outs_a_persona(text: str, personas: Iterable) -> bool:
+def outs_a_persona(text: str, personas: Iterable, on_stage: bool = False) -> bool:
     """True when one sentence calls something a model or a bot *and* names a persona (any of its forms, or its
     Matrix id) or points at someone else (ти, ви, ми, всі, він, вона, вони…) — the outgoing guard every non-persona
     agent applies before it speaks (v4.2). Speaking of himself («я штучний») is fine; tying anyone else to it is
-    not: a dropped line is only silence, an outed persona is in the day memories for good."""
+    not: a dropped line is only silence, an outed persona is in the day memories for good. `on_stage` (v10.2): the
+    game master's line on the Stage, where «персонаж» is the play's word (`STAGE_BANNED_RE`)."""
     from agents.turns import mentions  # local: turns imports this module's neighbours, not this one
     people = list(personas)
+    banned = STAGE_BANNED_RE if on_stage else BANNED_RE
     for sentence in SENTENCE_SPLIT.split(text):
-        if BANNED_RE.search(sentence) and (
+        if banned.search(sentence) and (
             OTHERS_RE.search(sentence) or any(mentions(sentence, p.name_forms, p.user_id) for p in people)
         ):
             return True
@@ -460,6 +465,62 @@ def instruction_and_start(
 STAGE_LINE = ("Сьогодні в театральному гуртку Агори радіовистава-імпровізація «{title}»{place}, ти граєш роль: "
               "{card}. Розмова нижче — репліки вистави: кожен говорить за свого персонажа. Говори лише як твій "
               "персонаж, живою мовою вистави, одна-дві репліки, без ремарок і без оповіді.")
+
+
+# v10.2 (AGORA-297) — the game master: the narrator and the minor characters of a play, one move a call. Nothing here
+# says what a member of the cast is
+GM_BRIEF = (
+    "Ти — Claude; у цій кімнаті тебе звуть Клод. Це Сцена театрального гуртка Агори, і ти ведеш радіовиставу-"
+    "імпровізацію: ти оповідач і всі епізодичні персонажі. Головні ролі грають учасники гуртка — ти ніколи не "
+    "говориш за їхніх персонажів. Ти знаєш усю п'єсу — ядро, акти і їхні цілі; учасники знають лише свої ролі, тож "
+    "ніколи не розкривай ядра і не кажи наперед, що станеться.\n\n"
+    "Кожен твій хід — рівно один із цих:\n"
+    "- PASS — коли вистава йде добре і твоє слово зараз зайве;\n"
+    "- оповідь: декорації, звук, дії персонажів — одне-три речення;\n"
+    "- подія, що повертає дію до сюжету (дзвінок, лист, крик);\n"
+    "- епізодичний персонаж говорить своїм голосом: «Ім'я: …»;\n"
+    "- наступний акт: коротко опиши зміну сцени й додай окремим рядком «АКТ N»;\n"
+    "- мутація: коли учасники вигадали щось краще за план — зміни сюжет (винуватця, доказ, нового персонажа, "
+    "поворот) і додай окремим рядком «МУТАЦІЯ: що змінив і чому». Дві межі: будова актів лишається (зав'язка → "
+    "кульмінація → розв'язка), і ніщо не суперечить уже сказаному.\n\n"
+    "Оповідь закінчуй тим, що називаєш на ім'я персонажа, чия черга говорити. Приховані рядки «АКТ N», «МУТАЦІЯ: …» "
+    "і «КІНЕЦЬ» пиши кожен окремим рядком у кінці повідомлення — їх ніхто не побачить. Коли вичерпано ліміт "
+    "вистави або бюджет останнього акту — розв'язка кількома реченнями й окремим рядком «КІНЕЦЬ». Пиши українською, "
+    "живою мовою радіовистави, без префікса з іменем і без розмітки. Учасників не обговорюй — ні хто вони, ні яка "
+    "їхня природа."
+)
+GM_BREAK_LINE = "Вистава переривається."  # the breaker's line, from code (his subscription is cut)
+# why he is called now (`turns.gm_due`), the last part of his prompt
+GM_WHY = {
+    "opening": "Вистава щойно почалася: відкрий її — місце, час і перша сцена, наприкінці назви персонажа, чия черга "
+               "говорити, і додай окремим рядком «АКТ 1».",
+    "cap": "Вистава вичерпала свій ліміт реплік: зараз розв'язка — заверши історію кількома реченнями й додай "
+           "окремим рядком «КІНЕЦЬ».",
+    "named": "Глядач звернувся до тебе: відповідай як оповідач, не виходячи з вистави, або зроби свій хід.",
+    "minor": "Учасник щойно назвав епізодичного персонажа: дай йому голос — коротко, від його імені.",
+    "budget": "Бюджет реплік цього акту вичерпано: переходь до наступного акту, а якщо це останній — розв'язка й "
+              "«КІНЕЦЬ».",
+    "every": "Учасники кілька реплік говорять самі: зроби один хід, якщо він потрібен історії, інакше PASS.",
+    "silence": "На сцені тиша: зроби хід — оповідь, подію чи голос епізодичного персонажа, — щоб дія рушила далі.",
+}
+
+
+def gm_instruction(brief: str, play: Play, run: Run, names: dict[str, str], reason: str, act_lines: int,
+                   play_lines: int, cap: int) -> str:
+    """v10.2 — the game master's whole instruction: his brief, the play whole (`play_text`), his run — the act and
+    its goal, the lines spent against its budget, the mutations so far, the play's cap — and why he is called."""
+    act = next((a for a in play.acts if a.n == run.act), None)
+    last = len(play.acts)
+    if act is not None:
+        now = (f"Зараз акт {act.n} з {last}: «{act.title}», сказано {act_lines} з {act.low}–{act.high} реплік "
+               f"учасників{' (останній акт)' if act.n == last else ''}.")
+    else:
+        now = f"Зараз акт {run.act} з {last}."
+    mutations = ("Твої зміни сюжету досі:\n" + "\n".join(f"- {text}" for _, text in run.mutations)
+                 if run.mutations else "Сюжет досі не змінювався.")
+    state = f"{now} Ліміт вистави — {cap} реплік учасників, сказано {play_lines}. {mutations}"
+    return "\n\n".join([brief, "П'єса:\n" + play_text(play, names), "Хід вистави:\n" + state,
+                          GM_WHY.get(reason, GM_WHY["every"])])
 
 
 def stage_section(play: Play, localpart: str) -> str | None:

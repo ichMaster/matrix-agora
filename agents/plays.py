@@ -255,6 +255,21 @@ def play_summary_request(name: str, canon: str, play: Play, localpart: str, line
     return system, "Репліки вистави:\n" + "\n".join(f"{who}: {text}" for who, text in lines)
 
 
+def play_text(play: Play, names: dict[str, str]) -> str:
+    """v10.2 — the play whole, as the game master's prompt holds it: the title, the sources, the place, the core, the
+    cast with who plays whom (`names`: localpart → the name the room knows), his minor characters and the acts with
+    their budgets and goals. Never in an actor's prompt."""
+    cast = "\n".join(f"- {r.card} — грає {names.get(r.localpart, r.localpart)} (звертання: {', '.join(r.names)})"
+                     for r in play.cast)
+    acts = "\n".join(f"Акт {a.n}. {a.title} — {a.low}–{a.high} реплік учасників.\n{a.body}".rstrip()
+                     for a in play.acts)
+    parts = [f"«{play.title}»", f"Джерела: {play.sources}" if play.sources else "",
+             f"Місце: {play.place}" if play.place else "", f"Ядро (знаєш лише ти):\n{play.core}",
+             f"Персонажі:\n{cast}", f"Епізодичні персонажі (їх граєш ти): {', '.join(play.minors)}" if play.minors
+             else "Епізодичних персонажів немає.", f"Акти:\n{acts}"]
+    return "\n\n".join(p for p in parts if p)
+
+
 def play_cap(play: Play, actor_lines: int) -> int:
     """The play's cap: each actor's cap (`PLAY_ACTOR_LINES`) times its actors."""
     return max(actor_lines, 0) * len(play.cast)
