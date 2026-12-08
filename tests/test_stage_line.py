@@ -125,6 +125,18 @@ def test_a_newer_line_a_stopped_play_or_a_repeat_is_silence(actor):
     assert actor.client.room_send.await_count == 1
 
 
+def test_the_audiences_line_never_cancels_an_actors_line_on_its_way(actor):
+    """Code review v10.1 #2: the owner is only the audience — his «Браво!» between the trigger and the fire chooses
+    nobody, so it must not silence the actor chosen before it either; an actor's newer line still does."""
+    actor.stage.add("Ich", "Браво!", 1500, "$o1")
+    assert actor.stage_current("$s1", "klyuch") is True
+    assert asyncio.run(actor.stage_reply("$s1", "klyuch")) is True
+    actor.stage.add("Бруно", "А ключ?", 3000, "$s2")
+    actor.stage.add("Ich", "Ого!", 3500, "$o2")
+    assert actor.stage_current("$s1", "klyuch") is False                         # the play moved on
+    assert actor.stage_current("$s2", "klyuch") is True
+
+
 def test_pass_on_the_stage_is_silence(actor):
     actor.llm.text = "PASS"
     assert asyncio.run(actor.stage_reply("$s1", "klyuch")) is False

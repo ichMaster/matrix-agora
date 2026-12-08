@@ -1366,11 +1366,13 @@ class Agent:
 
     def stage_current(self, trigger: str | None, play_id: str) -> bool:
         """R3 on the Stage: the play that chose this actor still runs and the line it answers is still the Stage's
-        latest — no wave there."""
+        latest — no wave there. The owner's lines are the audience's (code review v10.1 #2): they choose no actor, so
+        they never cancel one on its way either — else his «Браво!» would stall the play."""
         playing = self.play_now()
         if not trigger or playing is None or playing[0].play != play_id:
             return False
-        return is_latest(self.stage.timeline(playing[0].started_ms), trigger)
+        audience = self.names.get(self.cfg.owner, "Ich")
+        return is_latest([e for e in self.stage.timeline(playing[0].started_ms) if e[0] != audience], trigger)
 
     async def stage_reply_later(self, play_id: str, delay_s: float) -> None:
         try:
