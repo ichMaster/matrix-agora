@@ -209,3 +209,107 @@ def test_a_failed_encode_gives_no_recording(monkeypatch):
 
     monkeypatch.setattr(rec, "encode_opus", fail)
     assert asyncio.run(rec.assemble([(b"\x00\x00", False)])) == []
+
+
+# --- v10.3: the recording of a play (pure) ---------------------------------------------------------------------------
+CLAUDE, MIA, LILI = "@claude:agora.lan", "@mia:agora.lan", "@lili:agora.lan"
+NAMES = {"ada": "Ада", "mia": "Мія", "lili": "Лілі"}
+
+
+def made_up_play(sources="А. Автор, «Перша історія» (1890) — хребет; Б. Інший, «Друга історія» (1910) — манера"):
+    """A made-up play — never the canon's."""
+    from agents.plays import Act, Play, Role
+    cast = (Role("ada", "Ганна", "кондукторка", ("ганна", "ганно")),
+            Role("mia", "Соня", "студентка", ("соня", "соню")),
+            Role("lili", "Віра", "пасажирка", ("віра", "віро")))
+    acts = (Act(1, "Зупинка", 2, 4, ""), Act(2, "Чутки", 2, 4, ""), Act(3, "Вогні", 2, 4, ""))
+    return Play("2026-12-09-test", "Нічний рейс", sources, "Львів", "approved", "ядро", cast, ("диспетчер",), acts)
+
+
+def made_up_run(status="done", act=3, acts=((1, 0), (2, 0), (3, 0)), started=None, ended=None, mutations=()):
+    from agents.plays import Run
+    started = ms(19, 20) if started is None else started
+    return Run("2026-12-09-test", status, act, started, ended if ended is not None else ms(19, 20, 10), 6, acts,
+               mutations)
+
+
+def test_the_plays_opening_names_the_title_and_the_works_alone():
+    assert rec.play_opening(made_up_play()) == ("Радіотеатр Агори. Гермес представляє: «Нічний рейс», за мотивами: "
+                                                "А. Автор, «Перша історія»; Б. Інший, «Друга історія».")
+    assert rec.play_opening(made_up_play(sources="")) == "Радіотеатр Агори. Гермес представляє: «Нічний рейс»."
+    assert rec.spoken_sources("В. Третій, «Лист» — доказ на видноті") == "В. Третій, «Лист»"
+
+
+def test_the_plays_closing_names_the_cast_the_game_master_and_a_stop():
+    done = rec.play_closing(made_up_play(), NAMES, "Клод", made_up_run())
+    assert done == ("Грали: Ада — Ганна, Мія — Соня, Лілі — Віра. Від автора і за всіх інших — Клод. "
+                    "Записав Гермес, ваш вісник.")
+    stopped = rec.play_closing(made_up_play(), NAMES, "Клод", made_up_run(status="stopped", act=2))
+    assert stopped.startswith("Виставу зупинено в другому акті. Грали: Ада — Ганна")
+    assert "кондукторка" not in done and "ядро" not in done          # the character's name alone, never the core
+
+
+def test_a_plays_plan_holds_the_cast_and_the_game_master_with_a_pause_at_each_act():
+    t = ms(19, 20)
+    run = made_up_run(acts=((1, t), (2, t + 40_000), (3, t + 80_000)), started=t, ended=t + 120_000)
+    events = [
+        text(OWNER, "Завіса!", t - 2_000),                                 # before the run: the audience
+        voice(CLAUDE, t + 1_000), text(CLAUDE, "Дійові особи і виконавці: …", t + 1_500),
+        voice(ADA, t + 10_000), text(ADA, "Квитки, будь ласка.", t + 10_500),
+        text(LILI, "Я до кінцевої.", t + 20_000),                         # her text alone → spoken in her voice
+        text(OWNER, "Браво!", t + 25_000),                                 # the audience → left out
+        text("@kit:agora.lan", "Мяу.", t + 26_000),                        # not in the cast → left out
+        voice(CLAUDE, t + 41_000), text(CLAUDE, "*Трамвай рушає.*", t + 41_500),   # act 2's first line
+        text(CLAUDE, "АКТ 3", t + 79_000),                                 # a hidden line, had it gone out → nothing
+        text(MIA, "*Дивиться у вікно.*\nКУДИ ми їдемо?", t + 81_000),      # act 3: a line in stars is kept
+        text(ADA, "Кінцева.", t + 125_000),                                # within the grace
+        text(ADA, "Пізно.", t + 131_000),                                  # past the grace → left out
+    ]
+    plan = rec.plan_play(events, {ADA, MIA, LILI}, CLAUDE, run)
+    assert [(p.kind, p.speaker) for p in plan] == [
+        ("audio", CLAUDE), ("audio", ADA), ("speak", LILI), ("act", ""), ("audio", CLAUDE), ("act", ""),
+        ("speak", MIA), ("speak", ADA)]
+    assert plan[2].text == "Я до кінцевої." and plan[3].ts == t + 41_000
+    assert all("АКТ" not in p.text and "Браво" not in p.text for p in plan)
+
+
+def test_a_hidden_line_never_reaches_a_plays_plan():
+    t = ms(19, 20)
+    run = made_up_run(started=t, ended=t + 60_000, acts=((1, t),))
+    events = [text(CLAUDE, "Дзвенить дзвінок.\nМУТАЦІЯ: кондукторка — свідок\nКІНЕЦЬ", t + 5_000),
+              text(CLAUDE, "КІНЕЦЬ", t + 6_000)]
+    plan = rec.plan_play(events, {ADA}, CLAUDE, run)
+    assert [(p.kind, p.text) for p in plan] == [("speak", "Дзвенить дзвінок.")]
+
+
+def test_the_act_pause_is_its_own_quiet_between_two_lines():
+    assert rec.pcm_seconds(rec.act_silence()) + 2 * rec.PAUSE_S == rec.ACT_PAUSE_S == 1.5
+
+
+def test_the_plays_file_name_and_its_parts():
+    assert rec.play_file_name("Нічний рейс") == "Сцена — Нічний рейс.ogg"
+    assert rec.play_file_name("Нічний рейс", 2, 3) == "Сцена — Нічний рейс (2 з 3).ogg"
+    assert rec.play_file_name("Туди/назад\n") == "Сцена — Туди назад.ogg"
+    assert rec.play_file_name("") == "Сцена — вистава.ogg"
+
+
+def test_the_plays_summary_line_counts_the_acts_and_the_mutations():
+    run = made_up_run(mutations=((ms(19, 20, 5), "свідок"),))
+    assert rec.play_summary_line(made_up_play(), run, 14, 27, 2, 0) == (
+        "Сцена — «Нічний рейс» · 14 хв · 27 реплік · актів: 3 · мутацій: 1 (озвучено зараз: 2, пропущено: 0)")
+    stopped = rec.play_summary_line(made_up_play(), made_up_run(status="stopped", act=2), 6, 16, 0, 1)
+    assert stopped == ("Сцена — «Нічний рейс» · 6 хв · 16 реплік · актів: 2 · мутацій: 0 · зупинено в акті 2 "
+                       "(озвучено зараз: 0, пропущено: 1)")
+
+
+def test_the_runs_to_record_are_over_new_and_not_yet_recorded():
+    from agents.plays import Run
+    since = ms(19, 12)
+    old = Run("a", "done", 3, ms(19, 10), ms(19, 11), 5, ((1, 0),))                       # ended before he watched
+    running = Run("b", "running", 1, ms(19, 13), None, 0, ((1, 0),))
+    legacy = Run("c", "done", 3, ms(19, 13), ms(19, 14), 5, legacy=True)
+    stopped = Run("d", "stopped", 2, ms(19, 15), ms(19, 16), 5, ((1, 0),))
+    done = Run("e", "done", 3, ms(19, 13), ms(19, 15), 5, ((1, 0),))
+    recorded = Run("f", "done", 3, ms(19, 13), ms(19, 15), 5, ((1, 0),))
+    due = rec.runs_to_record([old, running, legacy, stopped, done, recorded], {recorded.key}, since)
+    assert [r.play for r in due] == ["e", "d"]                                            # the oldest end first

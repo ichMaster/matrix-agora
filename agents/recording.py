@@ -15,11 +15,13 @@ import asyncio
 import logging
 import os
 import re
+import sys
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
+from agents.plays import Play, Run, stage_marks
 from agents.voice import RATE, encode_opus
 from agents.world import MONTHS_GEN, WEEKDAYS
 
@@ -120,11 +122,13 @@ def _action(text: str) -> bool:
     return t.startswith("*") and t.endswith("*")
 
 
-def plan_recording(events: list[Event], owner: str, members: set[str], gap_ms: int = GAP_MS) -> list[Piece]:
+def plan_recording(events: list[Event], owner: str, members: set[str], gap_ms: int = GAP_MS,
+                   drop_actions: bool = True) -> list[Piece]:
     """The room's events (oldest first) as the recording's pieces: a member's voice message as it is, its text
     within `VOICE_TEXT_S` consumed; the owner's voice as it is; the owner's typed line and a member's text-only line
-    to be spoken in their voices; an action purr, an edit, Hermes's transcript and any other sender left out; a
-    longer pause before a line that follows more than `gap_ms` of silence — no spoken time (the owner, 2026-10-20)."""
+    to be spoken in their voices; an action purr (`drop_actions`: Agora's cat — v10.3's Stage keeps a line in
+    stars, it is narration), an edit, Hermes's transcript and any other sender left out; a longer pause before a line
+    that follows more than `gap_ms` of silence — no spoken time (the owner, 2026-10-20)."""
     pieces: list[Piece] = []
     last_voice: dict[str, int] = {}     # sender → the ts of its latest voice whose words are not yet seen
     last_ts: int | None = None
@@ -151,7 +155,7 @@ def plan_recording(events: list[Event], owner: str, members: set[str], gap_ms: i
         voiced_at = last_voice.pop(e.sender, None)
         if voiced_at is not None and e.ts - voiced_at <= VOICE_TEXT_S * 1000:
             continue  # the words of the voice just added
-        if e.sender != owner and _action(text):
+        if drop_actions and e.sender != owner and _action(text):
             continue
         add(Piece("speak", e.sender, e.ts, text))
     return pieces
@@ -255,3 +259,113 @@ async def assemble(sounds: list[tuple[bytes, bool]], max_s: float = PART_MAX_S) 
             return []
         out.append((ogg, int(pcm_seconds(pcm) * 1000)))
     return out
+
+
+# --- v10.3: the recording of a play -----------------------------------------------------------------------------------
+ACT_PAUSE_S = 1.5         # the quiet before an act's first line (acts 2 and on), in place of `PAUSE_S`
+END_GRACE_MS = 10_000     # the period read runs this much past the run's end: a line and its voice stay together
+PLAY_CLOSING = "Записав Гермес, ваш вісник."  # v10.5's own plays: «Написав і записав»
+# «в другому акті» — the locative of an act's number, for the stopped note
+ACTS_LOC = ["першому", "другому", "третьому", "четвертому", "п'ятому", "шостому", "сьомому", "восьмому", "дев'ятому",
+            "десятому"]
+_SOURCE_NOTE_RE = re.compile(r"\([^)]*\)")
+_SOURCE_ROLE_RE = re.compile(r"\s+[—–]\s+")
+_FILE_BAD_RE = re.compile(r"[/\\\x00-\x1f\x7f]")
+
+
+def spoken_sources(sources: str) -> str:
+    """A play's «Джерела:» as the opening says them — the works alone: each `;` part without its parenthesised note
+    (the year) or its «— хребет» tail. «А. Конан Дойл, «Пістрява стрічка» (1892) — хребет; …» → «А. Конан Дойл,
+    «Пістрява стрічка»; …»."""
+    works = []
+    for part in (sources or "").split(";"):
+        work = _SOURCE_ROLE_RE.split(_SOURCE_NOTE_RE.sub("", part), maxsplit=1)[0]
+        work = " ".join(work.split()).strip(" ,.")
+        if work:
+            works.append(work)
+    return "; ".join(works)
+
+
+def play_opening(play: Play) -> str:
+    """His opening, in his voice: «Радіотеатр Агори. Гермес представляє: «<назва>», за мотивами: <джерела>.» — no
+    «за мотивами» when the play names none."""
+    sources = spoken_sources(play.sources)
+    return f"Радіотеатр Агори. Гермес представляє: «{play.title}»" + (f", за мотивами: {sources}." if sources else ".")
+
+
+def play_closing(play: Play, names: dict[str, str], gm_name: str, run: Run) -> str:
+    """His closing, in his voice: a stopped run's note, then the cast — «Грали: Ада — Ганна, …» (`names`: localpart →
+    the name the room knows; the character's name alone), the game master for everyone else, and his signature."""
+    parts = []
+    if run.status == "stopped":
+        where = ACTS_LOC[run.act - 1] if 1 <= run.act <= len(ACTS_LOC) else str(run.act)
+        parts.append(f"Виставу зупинено в {where} акті.")
+    parts.append("Грали: " + ", ".join(f"{names.get(r.localpart, r.localpart)} — {r.name}" for r in play.cast) + ".")
+    parts.append(f"Від автора і за всіх інших — {gm_name}.")
+    parts.append(PLAY_CLOSING)
+    return " ".join(parts)
+
+
+def plan_play(events: list[Event], cast: set[str], gm: str, run: Run, end_grace_ms: int = END_GRACE_MS) -> list[Piece]:
+    """The Stage's events (oldest first) as a play's pieces: the cast's (user ids) and the game master's in
+    `[started_ms, ended_ms + end_grace_ms)` — the owner, the audience, and anyone else left out —, through
+    `plan_recording` with no long-silence pause and a line in stars kept; a hidden line never (`stage_marks`: a text
+    of marks alone is nothing); an `act` piece before the first line of each act from the second on (`run.acts`)."""
+    speaking = set(cast) | {gm}
+    end = (run.ended_ms if run.ended_ms is not None else run.started_ms) + end_grace_ms
+    kept: list[Event] = []
+    for e in events:
+        if e.sender not in speaking or not run.started_ms <= e.ts < end:
+            continue
+        if e.kind == "text":
+            body = stage_marks(e.body)[0]
+            if not body.strip():
+                continue
+            e = replace(e, body=body)
+        elif e.caption:
+            e = replace(e, caption=stage_marks(e.caption)[0] or None)
+        kept.append(e)
+    pieces = plan_recording(kept, "", speaking, gap_ms=sys.maxsize, drop_actions=False)
+    starts = sorted(ts for n, ts in run.acts if n >= 2)
+    out: list[Piece] = []
+    for piece in pieces:
+        moved = False
+        while starts and piece.ts >= starts[0]:
+            starts.pop(0)
+            moved = True
+        if moved and out:
+            out.append(Piece("act", ts=piece.ts))
+        out.append(piece)
+    return out
+
+
+def act_silence() -> bytes:
+    """The `act` piece's sound: with the assembly's `PAUSE_S` before it and before the next line, the quiet between
+    the act's last line and the next act's first is `ACT_PAUSE_S`."""
+    return silence(max(ACT_PAUSE_S - 2 * PAUSE_S, 0))
+
+
+def play_file_name(title: str, i: int = 1, n: int = 1) -> str:
+    """«Сцена — <назва>.ogg», or «Сцена — <назва> (i з n).ogg» for a part; a slash or a control character is a
+    space."""
+    clean = " ".join(_FILE_BAD_RE.sub(" ", title or "").split()) or "вистава"
+    return f"Сцена — {clean}.ogg" if n <= 1 else f"Сцена — {clean} ({i} з {n}).ogg"
+
+
+def play_summary_line(play: Play, run: Run, minutes: int, lines: int, spoken: int, left_out: int) -> str:
+    """The one line after the file: «Сцена — «<назва>» · 14 хв · 27 реплік · актів: 3 · мутацій: 1 (озвучено зараз:
+    2, пропущено: 0)» — a stopped run's «· зупинено в акті N» before the brackets."""
+    line = (f"Сцена — «{play.title}» · {minutes} хв · {lines} реплік · актів: {run.act} · мутацій: "
+            f"{len(run.mutations)}")
+    if run.status == "stopped":
+        line += f" · зупинено в акті {run.act}"
+    return f"{line} (озвучено зараз: {spoken}, пропущено: {left_out})"
+
+
+def runs_to_record(runs: list[Run], recorded: set[str] | frozenset[str], since_ms: int) -> list[Run]:
+    """The runs due for a recording, the oldest end first: over (`done`, `stopped`), a v10.2 run (never a v10.1
+    `legacy` one), ended at or after `since_ms` (he records nothing that ended before he watched) and not among the
+    keys he recorded or gave up on."""
+    due = [r for r in runs if r.status in ("done", "stopped") and not r.legacy and r.ended_ms is not None
+           and r.ended_ms >= since_ms and r.key not in recorded]
+    return sorted(due, key=lambda r: (r.ended_ms, r.started_ms, r.play))
