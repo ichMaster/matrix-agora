@@ -11,7 +11,7 @@ import hashlib
 import math
 import re
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from agents.config import AgentConfig
 from agents.plays import CAST_PREFIX, Play, Run, play_cap, stage_names
@@ -339,6 +339,15 @@ def decide_stage_reply(
     if me.localpart not in called and rng() >= reply_p:
         return ReplyDecision(False, reason="probability")
     return ReplyDecision(True, delay(), "named-on-stage" if me.localpart in called else "next-on-stage")
+
+
+# --- v10.2: Agora during a play ------------------------------------------------------------------------------------
+def off_stage(roster: Mapping[str, Member], cast: Iterable[str]) -> dict[str, Member]:
+    """Agora's roster while a play runs (the owner, 2026-12-08: «так, додай у v10.2»; code review v10.1 #3): the
+    cast's members in turn mode `none`, as members not in the room — R1, R2, the fallback, the reservations and the
+    «ask someone» move rank only the rest. Every agent derives it from the same run state."""
+    on_stage = set(cast)
+    return {lp: replace(m, mode="none") if lp in on_stage else m for lp, m in roster.items()}
 
 
 # --- v10.2: the game master's turn ---------------------------------------------------------------------------------

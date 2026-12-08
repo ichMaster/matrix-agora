@@ -430,6 +430,7 @@ from agents.turns import (
     gm_due,
     is_latest,
     is_purr,
+    off_stage,
     owner_speakers,
     pending_answers,
     pick_purr,
@@ -3707,13 +3708,19 @@ class Agent:
         except Exception:
             log.exception("audio handler failed (bot keeps running)")
 
+    def agora_roster(self) -> dict:
+        """v10.2 — Agora's roster: while a play runs its cast is off the stage of Agora (`off_stage`, turn mode `none`),
+        so the owner's unnamed line there is answered by the rest; with no play, the roster."""
+        playing = self.play_now()
+        return off_stage(self.roster, playing[1].actors) if playing is not None else self.roster
+
     def reserved(self, now_ms: int) -> int:
         """The owner's chosen answers still on their way — they hold their place in the wave until FALLBACK_S.
         Never one for this agent itself: whether it still owes an answer is its own knowledge (code review #2)."""
         if self.last_owner is None:
             return 0
         eid, text = self.last_owner
-        chosen = {self.roster[n].name for n in owner_speakers(eid, text, self.roster, self.owner_repliers,
+        chosen = {self.roster[n].name for n in owner_speakers(eid, text, self.agora_roster(), self.owner_repliers,
                                                             self.cat_react_p, self.cat_purr_p)}
         chosen.discard(self.cfg.name)
         return pending_answers(self.timeline, eid, chosen, "Ich", now_ms, int(self.fallback_s * 1000))
@@ -3722,7 +3729,7 @@ class Agent:
         return decide_reply(
             sender, text, event_id,
             wave_count(self.timeline, "Ich", now_ms, self.bot_window_ms) + self.reserved(now_ms),
-            self.cfg, self.me, self.roster,
+            self.cfg, self.me, self.agora_roster(),
             owner_repliers_k=self.owner_repliers,
             react_p=self.cat_react_p,
             purr_p=self.cat_purr_p,
@@ -3833,7 +3840,7 @@ class Agent:
     def maybe_fallback(self, room_id: str, text: str, event_id: str) -> None:
         """If no agent answers the owner within FALLBACK_S, the best-ranked unchosen member does — each agent
         checks for itself from the shared timeline, with no coordination."""
-        if fallback_replier(event_id, text, self.roster, self.owner_repliers) == self.me.localpart:
+        if fallback_replier(event_id, text, self.agora_roster(), self.owner_repliers) == self.me.localpart:
             self._spawn(self.fallback_later(room_id, event_id))
 
     async def fallback_later(self, room_id: str, event_id: str) -> None:
@@ -3968,7 +3975,7 @@ class Agent:
         """v4.6 — a persona's move for the event it answers: the kind is logged, the line goes into the prompt."""
         if self.cfg.type != "persona" or not event_id:
             return None
-        move = persona_move(event_id, self.me, self.roster, "Ich", self.move_weights,
+        move = persona_move(event_id, self.me, self.agora_roster(), "Ich", self.move_weights,
                             has_plans=self.cfg.can("plans") and bool(self.plans_section(now)),
                             has_life=self.cfg.can("life") and bool(self.cfg.life),
                             has_thoughts=any(t.place == "thought" for t in self.day_thoughts(now.date())))
