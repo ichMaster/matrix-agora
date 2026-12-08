@@ -100,7 +100,8 @@ def test_kind_list_is_the_contract():
                      "frame",                              # v5.22: a video's first frame
                      "scan",                               # v5.24: Opus naming what may block her prompt
                      "photo_prompt",                       # v6.5: her backup writing her fal photo's request
-                     "initiative")                         # v8.3: Лілі's own line (Lumi's compose, external)
+                     "initiative",                         # v8.3: Лілі's own line (Lumi's compose, external)
+                     "stage")                              # v10.1: an actor's line on the Stage
 
 
 def test_a_scan_line_from_before_agora_212_is_still_read_and_priced():

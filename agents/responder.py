@@ -38,8 +38,9 @@ class Responder(Protocol):
 
 
 # v5.8 — the kinds that are the agent's own answers: they go on its reply model; every other kind (the summary, the
-# memories, the plans, the today block, the mood, the sky, the facts) stays on GEMINI_MODEL
-ANSWER_KINDS = ("reply", "private", "private_nudge")
+# memories, the plans, the today block, the mood, the sky, the facts) stays on GEMINI_MODEL. v10.1: `stage` — an
+# actor's line on the Stage, an answer like an Agora reply
+ANSWER_KINDS = ("reply", "private", "private_nudge", "stage")
 
 
 class LlmResponder:

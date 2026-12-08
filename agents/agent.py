@@ -181,6 +181,7 @@ from agents.logic import (
     should_handle,
     should_join_invite,
     slow_part,
+    stage_section,
     swap_words,
     transcript_of,
 )
@@ -1292,9 +1293,58 @@ class Agent:
             self.stage.pending, self.stage.pending_trigger = False, None
 
     async def stage_reply(self, trigger: str, play_id: str, delay_ms: int | None = None) -> bool:
-        """This actor's line on the Stage (AGORA-290). Returns whether a line was sent."""
-        log.info("silent: the actor's line is not here yet (stage)")
-        return False
+        """This actor's line on the Stage: its Agora prompt with the play's line and its own role (`stage_section`),
+        the Stage's window as the talk, on Agora's model (kind `stage`: a companion's `AGORA_REPLY_MODEL`, never her
+        private answer model nor her cache), always in voice; `same_message`, the persona guard, `PASS` and R3 as in
+        Agora. Her waking hours are never asked. Returns whether a line was sent."""
+        room_id = self.cfg.stage_room_id
+        playing = self.play_now()
+        if playing is None or playing[0].play != play_id:
+            log.info("silent: moved on (stage)")
+            return False
+        run, play = playing
+        section = stage_section(play, self.cfg.localpart)
+        if section is None or self.responder is None:
+            log.info("silent: no line of its own on the stage")
+            return False
+        try:
+            await self.client.room_typing(room_id, True)
+            now = local_now(self.clock(), self.tz)
+            if self.cfg.can("today"):
+                try:
+                    await self.ensure_today(now)
+                except Exception:
+                    log.exception("today block refresh failed (stage line continues)")
+            if self.cfg.can("mood"):
+                try:
+                    await self.ensure_mood(now)
+                except Exception:
+                    log.exception("mood of the day failed (stage line continues)")
+            lines = self.stage.window(run.started_ms, self.history_n)
+            said = [text for speaker, text in lines if speaker == self.cfg.name]  # v9.2.1: never said twice
+            prompt = self.build_prompt(stage=section)
+            text = await self._compose(prompt, lines=lines, kind="stage", said=said)
+            if text is None and self._repeated:
+                log.info("repeat: composing once more")
+                text = await self._compose(prompt, lines=lines, kind="stage", said=said)
+            if text is None:
+                return False  # already logged; silence
+            if same_message(text, self.stage.last_sent):
+                log.info("silent: duplicate of my previous message (stage)")
+                return False
+            if self.cfg.type != "persona" and outs_a_persona(text, self.personas):
+                log.info("silent: would out a persona (stage)")
+                return False
+            if not self.stage_current(trigger, play_id):
+                log.info("silent: moved on (stage)")
+                return False
+            self.stage.last_sent = text
+            await self.send_line(room_id, text, trigger, answering=trigger)
+            self.record_answer("stage", "matrix", "agent", self.stage.ts_of(trigger), delay_ms, self._served(),
+                               ["voice"] if self.voice_sent else [], text)
+            return True
+        finally:
+            await self.client.room_typing(room_id, False)
 
     async def stage_backfill(self, from_token: str) -> None:
         """The Stage's window survives a restart: its last text lines, never answered. A creature never joins it."""
@@ -3244,16 +3294,20 @@ class Agent:
         a voice, a voiceable line, under the speakers' monthly budget), never a reply; then always the same text as
         `m.text` — the only form the iPhone's Element shows the words in (it renders no media caption; the owner,
         2026-10-18). The other agents read the text. `mark` (v5.15): a line above the text only, never voiced. Never a
-        word in a log."""
+        word in a log. v10.1: a line on the Stage is always voiced — `VOICE_MESSAGES` off or not, within the monthly
+        cap."""
         voice_of = self._transcript_voice.get(answering or "") or None
+        on_stage = bool(self.cfg.stage_room_id) and room_id == self.cfg.stage_room_id
         text, speech = spoken(text)  # v5.9: her voice gets the tags, the message her words
         why = self.voice_off
-        if self.tts is not None and self._voice_switched_off():  # v7.6: the panel's switch, at once
+        # v7.6: the panel's switch, at once; v10.1: a line on the Stage is always voiced, the switch aside
+        if self.tts is not None and not on_stage and self._voice_switched_off():
             why = "switched off"
         elif self.tts is not None:
             if not voiceable(text) or not voiceable(speech):  # v5.12 review #3: a link alone is never voiced
                 why = "not voiceable"
-            elif not voice_due(voice_of is not None, event_key or "", self.cfg.localpart, self.voice_reply_p):
+            elif not voice_due(voice_of is not None or on_stage, event_key or "", self.cfg.localpart,
+                               self.voice_reply_p):
                 why = "share"
             elif self._speakers_month_used() + len(speech) > self.voice_monthly_chars:
                 why = "monthly cap"
@@ -3472,7 +3526,7 @@ class Agent:
     def build_prompt(self, pastlife: str | None = None, nudge: str | None = None, move: str | None = None,
                      private: str | None = None, recalled: str | None = None, agora_now: str | None = None,
                      facts: str | None = None, skip_layers: frozenset = frozenset(), talk: bool = False,
-                     backup: bool = False) -> str:
+                     backup: bool = False, stage: str | None = None) -> str:
         """The full system instruction for a reply, in contract order; `pastlife` is a chosen thesis, `nudge` a
         nudge's material and rule (v4.3), `move` a persona's move line (v4.6), `private` the private chat's situation
         (v5.6; an Agora reply of a person with `private` closes its rules with the discretion line); `backup` (v5.26)
@@ -3483,7 +3537,7 @@ class Agent:
             _LAST_PARTS.set((prompt, {"brief": len(prompt)}, None))
             return prompt
         layers = self.prompt_layers(pastlife, nudge, move, private, recalled, agora_now, facts, skip_layers, talk,
-                                    backup)
+                                    backup, stage)
         prompt, start = instruction_and_start(**layers)
         # v5.22: its parts' sizes (the rules and the joins are what is left), for the answer call's usage line
         parts = {PART_NAMES.get(k, k): len(v) for k, v in layers.items()
@@ -3496,11 +3550,16 @@ class Agent:
     def prompt_layers(self, pastlife: str | None = None, nudge: str | None = None, move: str | None = None,
                       private: str | None = None, recalled: str | None = None, agora_now: str | None = None,
                       facts: str | None = None, skip_layers: frozenset = frozenset(), talk: bool = False,
-                      backup: bool = False) -> dict:
+                      backup: bool = False, stage: str | None = None) -> dict:
         """v5.16 — the sections `build_prompt` hands to `build_instruction`, by name (a person's, never an
         assistant's), so her private prompt can be kept in parts and built again from what is kept. `talk` (v5.20):
         her private prompt to Gemini gets the summaries of her private chat before its window. `backup` (v5.26): the
-        backup's private prompt gets `canon_backup` in place of her private canon — never Gemini's."""
+        backup's private prompt gets `canon_backup` in place of her private canon — never Gemini's. `stage` (v10.1): a
+        line on the Stage — the play's line and its role (`stage_section`) in an Agora prompt, with no move, past life,
+        nudge, recall or questions of Agora's session; never with `private`."""
+        if stage is not None:
+            pastlife = nudge = move = private = recalled = agora_now = facts = None
+            talk = backup = False
         can = self.cfg.can
         now = local_now(self.clock(), self.tz)
         world = None
@@ -3540,7 +3599,9 @@ class Agent:
             "rules_extra": CREATURE_RULES if self.cfg.type == "creature" else None,
             "move": move if self.cfg.type == "persona" else None,
             # v5.3 (the owner): its own questions of this session outlast the context window — never asked twice
-            "asked": asked_section(own_questions(self.session, self.cfg.name)) if self.cfg.type == "persona" else None,
+            "asked": (asked_section(own_questions(self.session, self.cfg.name))
+                      if self.cfg.type == "persona" and stage is None else None),
+            "stage": stage,  # v10.1: the play's line and its own role, on the Stage alone
             "private": private if can("private") else None,
             "discretion": PRIVATE_DISCRETION if can("private") and private is None else None,
             # v5.8: what she knows of the owner and Agora today reach only her private prompt

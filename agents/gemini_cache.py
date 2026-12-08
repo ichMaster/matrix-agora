@@ -37,7 +37,9 @@ CACHED_CHANNELS = frozenset({"private"})  # 7.5.1: her Agora answers without a c
 
 
 def channel_of(kind: str) -> str:
-    return "agora" if kind == "reply" else "private"
+    """The cache's channel of an answer: Agora's (never cached since 7.5.1) for an Agora reply and, v10.1, a line on
+    the Stage — so her private cache is never made or read for either."""
+    return "agora" if kind in ("reply", "stage") else "private"
 
 
 def fingerprint(model: str, start: str, lines: list[str]) -> str:

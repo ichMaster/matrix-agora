@@ -118,7 +118,7 @@ class GeminiClient:
     def model_for(self, kind: str) -> str:
         """The model an answer of `kind` runs on: Agora's own (7.6), the lines written first's own (9.2.3), else her
         reply model. A switch that cannot be read is unset."""
-        if kind == "reply" and self.agora_model:
+        if kind in ("reply", "stage") and self.agora_model:  # v10.1: a line on the Stage is an Agora answer
             return self.agora_model
         if kind == "private_nudge" and self.nudge_model is not None:
             try:

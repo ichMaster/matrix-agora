@@ -106,7 +106,7 @@ def test_the_responder_routes_answers_to_the_reply_model_and_the_rest_to_gemini_
 
 
 def test_the_answer_kinds_and_the_thinking_models():
-    assert ANSWER_KINDS == ("reply", "private", "private_nudge")
+    assert ANSWER_KINDS == ("reply", "private", "private_nudge", "stage")  # v10.1: an actor's line on the Stage
     assert PRO in THINKING_MODELS and "gemini-2.5-flash" not in THINKING_MODELS
 
 

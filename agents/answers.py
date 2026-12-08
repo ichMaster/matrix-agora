@@ -26,6 +26,7 @@ from agents.responder import ANSWER_KINDS, Reply, Responder, Turn
 log = logging.getLogger("agent.answers")
 
 MISSING_LOG_S = 60  # a missing choice is said at most once a minute
+AGORA_KINDS = ("reply", "stage")  # v10.1: a line on the Stage goes the way of an Agora answer
 
 
 class SwitchedResponder:
@@ -66,10 +67,10 @@ class SwitchedResponder:
     async def respond(self, turn: Turn) -> Reply | None:
         if turn.kind not in ANSWER_KINDS:
             return await self.base.respond(turn)
-        if turn.kind == "reply" and self._agora_on_base is not None and self._agora_on_base():
+        if turn.kind in AGORA_KINDS and self._agora_on_base is not None and self._agora_on_base():
             LAST_SERVED.set("gemini")
             LAST_BLOCK.set(None)
-            return await self.base.respond(turn)  # 7.6: Agora on her own Gemini model
+            return await self.base.respond(turn)  # 7.6: Agora on her own Gemini model; v10.1: the Stage too
         if turn.kind == "private_nudge" and self._nudge_on_base is not None and self._nudge_on_base():
             LAST_SERVED.set("gemini")
             LAST_BLOCK.set(None)

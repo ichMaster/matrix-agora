@@ -25,6 +25,7 @@ class StageRoom:
     lines: list[StageLine] = field(default_factory=list)
     pending: bool = False              # a Stage reply of this agent on its way
     pending_trigger: str | None = None  # the line it answers (R3 at fire time)
+    last_sent: str = ""                 # its own last line there (`same_message`)
 
     def add(self, speaker: str, text: str, ts_ms: int, event_id: str) -> bool:
         """One line, once by its event id; False when it is held already."""
@@ -46,6 +47,9 @@ class StageRoom:
 
     def text_of(self, event_id: str) -> str | None:
         return next((line.text for line in reversed(self.lines) if line.event_id == event_id), None)
+
+    def ts_of(self, event_id: str) -> int | None:
+        return next((line.ts_ms for line in reversed(self.lines) if line.event_id == event_id), None)
 
     def speaker_of(self, event_id: str) -> str | None:
         return next((line.speaker for line in reversed(self.lines) if line.event_id == event_id), None)

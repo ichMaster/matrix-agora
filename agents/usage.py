@@ -28,7 +28,8 @@ KINDS = ("reply", "summary", "plan", "day_memory", "digest", "today", "mood",
          "scan",                              # v5.24: Opus naming what may block her prompt (`/scan`; gone in
                                               # AGORA-212 — its lines stay readable)
          "photo_prompt",                      # v6.5: her backup writing her fal photo's request
-         "initiative")                        # v8.3: Лілі's own line, composed by Lumi (the bridge's external line)
+         "initiative",                        # v8.3: Лілі's own line, composed by Lumi (the bridge's external line)
+         "stage")                             # v10.1: an actor's line on the Stage (an answer, on Agora's model)
 # v4.4 — how a call is paid: `api` (Gemini, priced), `subscription` (Claude on the Max plan; v5.1 also the ElevenLabs
 # plan's credits), `external` (Lumi's own)
 BILLING = ("api", "subscription", "external")
@@ -376,7 +377,7 @@ def _speed_model(r: dict) -> str:
     return f"{model} · warm" if warm is True else f"{model} · cold" if warm is False else model
 
 
-ANSWER_PLACES = ("agora", "private")
+ANSWER_PLACES = ("agora", "private", "stage")  # v10.1: an actor's line on the Stage
 ANSWERED = ("owner", "agent", "none")  # what an answer answered: the owner, another agent, nothing (she wrote first)
 ANSWER_DOORS = ("matrix", "telegram")  # the door an answer went through (code review v5.22 #1)
 

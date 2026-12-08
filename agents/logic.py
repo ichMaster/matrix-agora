@@ -11,6 +11,7 @@ from dataclasses import dataclass
 
 from agents.config import AgentConfig
 from agents.emotion import TAG_RE
+from agents.plays import Play, actor_card
 
 # v4.2 — the cat's extra reply rules (a creature): one short line, few words, the sky or a shell line as text only
 CREATURE_RULES = (
@@ -407,6 +408,7 @@ def instruction_and_start(
     can_pass: bool = True,
     summary_when: str | None = None,
     time_rule: str | None = None,
+    stage: str | None = None,
 ) -> tuple[str, str]:
     """(the system instruction, its start) in contract order (ARCHITECTURE §Prompt assembly). v7.5 (AGORA-255): what
     changes slowly first, so a cache reads it from one call to the next, then what changes every call:
@@ -417,8 +419,9 @@ def instruction_and_start(
     - **the tail** — place and time → today → (v7.6) her day's running digest (`lumi`, private) → (v9.2) her
       checklist and its rule → (v5.12) what she thought today → (v4.3) a past-life memory → (v4.3) a
       nudge's material and rule → (v5.8) Agora today (private only) → (v5.8) what she recalls → (v5.6) the private
-      chat's situation → (v4.6) the persona's move → (v5.3) its own questions of this session → (v5.9) her palette of
-      voice tags → rules (v5.6: with the discretion line in Agora).
+      chat's situation → (v10.1) the play's line and its role, on the Stage → (v4.6) the persona's move → (v5.3) its
+      own questions of this session → (v5.9) her palette of voice tags → rules (v5.6: with the discretion line in
+      Agora).
 
     The start is exactly the instruction's prefix (the rules always close the tail). Empty sections are skipped.
     Nothing here may say a persona is a model or a bot. `can_pass` False (v5.22: her private chat with him) leaves
@@ -434,6 +437,8 @@ def instruction_and_start(
     tail += [s for s in (agora_now, recalled) if s]  # v5.8: Agora today, what she recalls — by the call
     if private:
         tail.append(private)  # v5.6: a private reply, or writing first in the private chat (her style line)
+    if stage:
+        tail.append(stage)  # v10.1: a line on the Stage — the play's line and its own role (`stage_section`)
     if move:
         tail.append(move)  # the freshest instruction: how to reply this time (v4.6)
     if asked:
@@ -447,6 +452,22 @@ def instruction_and_start(
     # v9.1 (AGORA-280): a `stamps` member's rule for the dates beside her memories, last
     tail.append(rules)
     return "\n\n".join(start + tail), "\n\n".join(start)
+
+
+STAGE_LINE = ("Сьогодні в театральному гуртку Агори радіовистава-імпровізація «{title}»{place}, ти граєш роль: "
+              "{card}. Розмова нижче — репліки вистави: кожен говорить за свого персонажа. Говори лише як твій "
+              "персонаж, живою мовою вистави, одна-дві репліки, без ремарок і без оповіді.")
+
+
+def stage_section(play: Play, localpart: str) -> str | None:
+    """v10.1 — an actor's line of the play in its Stage prompt: the play's title and place, and its own card
+    (`actor_card`) alone — never the sources, the core, the acts or another actor's card. None: not in the cast. Nothing
+    here says what an actor is."""
+    card = actor_card(play, localpart)
+    if card is None:
+        return None
+    place = f" ({play.place})" if play.place else ""
+    return STAGE_LINE.format(title=play.title, place=place, card=card)
 
 
 def build_instruction(name: str, canon: str, summary: str | None = None, **layers) -> str:
