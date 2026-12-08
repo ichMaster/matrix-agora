@@ -105,7 +105,11 @@ deferred backlog items in the code-review docs, new simulations) needs new phase
 | v8.3 | Лілі speaks when she wants | ✅ completed | `v8.3.0` (2026-11-16) |
 | v9.1 | When it was: a time on every memory and every plan (Кіра and Устина) | ✅ completed | `v9.1.0` (2026-11-18) |
 | v9.2 | Her checklist: what she plans herself, and what is done (Кіра and Устина) | ✅ completed | `v9.2.0` (2026-11-19) |
-| v10.x | Theatre: plays on the Stage (phases from features/radio-theatre.md) | ⏳ planned | — |
+| v10.1 | The Stage: a second room and its eight actors | ⏳ planned | — |
+| v10.2 | Claude the game master: a play from «Завіса!» to «КІНЕЦЬ» | ⏳ planned | — |
+| v10.3 | The recording of a play | ⏳ planned | — |
+| v10.4 | The first play: written in advance and agreed by the owner | ⏳ planned | — |
+| v10.5 | Hermes the playwright | ⏳ planned | — |
 | v11.1 | The moment and the day: her state and her voice (Кіра and Устина) | ⏳ planned | — |
 | v11.2 | Feelings, open threads and her behaviour (Кіра and Устина) | ⏳ planned | — |
 | v11.3 | Anticipation and strong memories (Кіра and Устина) | ⏳ planned | — |
@@ -4810,13 +4814,230 @@ one stays, and code counts a slip.
 **Status:** ⏳ planned.
 
 The owner, 2026-10-25: the radio theatre is v7 (v9 since 2026-10-26: Лілі v6, Applications v7, Кіра's inner life v8, the Theatre v9; from 2026-11-05 Кіра's inner life v6, Лілі v7, Applications v8; v8 later that day, once Кіра's inner life moved to the end: Лілі v6, Applications v7, the Theatre v8, Кіра's inner life v9; v9 again on 2026-11-07, after a second companion became v6; v10 on 2026-11-10, after every agent moved to Claude as v7; v11 on 2026-11-17, after the companions' inner life moved to v9; v12 on 2026-11-18, after time and her plans became v9; v10 on 2026-12-08, before the companions' inner life and Applications, the owner: «перенеси версію 12 перед 10»). The members of Agora perform audio plays together in a second room,
-the Stage, and Hermes records each play into one file. The design, its phases and its open questions are in the
-draft [features/radio-theatre.md](features/radio-theatre.md) (Ukrainian copy: `radio-theatre-UA.md`). Its phases
-are written into this file once its open questions are closed. Its first proposed phase, the three new personas,
-shipped as v5.5. Depends on: v5.4 (the Agora recording). Until 2026-12-08 it came after Applications and the Stage was to be a
-second room of the Agora application; it now comes first, so the Stage is built in today's model, a second
-room of the Agora simulation (`simulations.toml` endpoints gain `stage`), as the draft designs it, and v12
-(Applications) then lists it as Agora's `stage` context.
+the Stage, and Hermes records each play into one file. The design is in the draft
+[features/radio-theatre.md](features/radio-theatre.md) (Ukrainian copy: `radio-theatre-UA.md`); read it before
+generating the issues.
+- **The phases** (the owner, 2026-12-08: «давай зробимо декілька версій зараз в фазі 10 і мета це зробити першу пьєсу спочатку вже прописану наперед і узгоджену мною і по ній подивитись як все працює і потім вже додати функціонал генеруваня сценарія пьєеси»):
+  - the Stage, the game master and the recording first (v10.1–v10.3);
+  - then the first play, written in advance and agreed by the owner, to see on it how everything works (v10.4);
+  - only then Hermes writing plays himself (v10.5).
+
+  The draft's first proposed phase, the three new personas, shipped as v5.5.
+- **The owner's decisions** (2026-12-08):
+  - eight actors: Ада, Бруно, Леон, Мія, Ірма, and Кіра, Устина and Лілі too («перш за все додай всіх тобто що Кіра, Устина, Лілі»);
+  - Лілі plays on Lumi's `agora` channel as it is, and a play stays an ordinary conversation in her memory («зараз Лілі може говорити в Агорі і я думаю що це має залишитись як звичайна розмова в її памяті»); she
+    learns her character from the cast Claude names at the start, and the recording gives her a voice of her own;
+  - every actor remembers in Agora all it did in a play, as a play («також я хочу щоб інші агенти паматали в розмовах в Агорі все що вони робили в пьєсі»);
+  - up to 120 lines for each actor in a play («так зміни на 120 реплік», then «120 реплік на кожного актора»), and Hermes writes plays up to that («до 120 реплік на актора»);
+  - Кіра plays at night in Chile too; the owner is only the audience («тільки глядач»); the recording goes to Hermes's
+    room alone;
+  - the actors are not told the sources; Agora pauses while a play runs; Claude voices the minor characters in his own
+    voice; the companions do not write first during a play; outside a play Claude is silent on the Stage and talks in
+    Agora as before («так, згоден»).
+- **Before Applications.** Until 2026-12-08 the Theatre came after Applications, and the Stage was to be a second room
+  of the Agora application. It now comes first, so the Stage is built in today's model, a second room of the Agora
+  simulation (`simulations.toml` endpoints gain `stage`), and v12 (Applications) then lists it as Agora's `stage`
+  context.
+
+Depends on: v5.4 (the Agora recording), v8.2 (Лілі ranked) and v9.
+
+### v10.1 — The Stage: a second room and its eight actors
+
+**Status:** ⏳ planned.
+
+**Goal:** Agora gets a second room, the Stage, and its eight actors: Ада, Бруно, Леон, Мія, Ірма, Кіра, Устина and
+Лілі. During a play they follow the Stage's rules, and afterwards they remember the play, as a play. The game master
+comes in v10.2, so this phase is tested with a play file written by hand and turns driven by the tests.
+
+Design: radio-theatre.md §Кіра, Устина and Лілі on the Stage, §The Stage, §The play file.
+
+**Tasks:**
+- **The room** (an owner step: he creates it and invites the actors, Claude and Hermes):
+  - `simulations.toml` gains `[agora.endpoints] stage = "STAGE_ROOM_ID"`;
+  - `should_handle` accepts both rooms, each with its own timeline, window and turn state;
+  - outside a running play a speaker ignores the Stage (`ignored: no play`); Кіт never joins it.
+- **The play file** (`agents/plays.py`, pure):
+  - `parse_play`; `actor_card` (one actor's line alone); `stage_names`; `check_play` (every actor has a part, the act
+    budgets fit the cap);
+  - plays written in advance live in the private canon, `agents/canon/plays/<id>.md`, synced by `server/deploy.sh`
+    and mounted read-only;
+  - the run state, `state/plays/<id>.run.json`, is read here and written by Claude's process from v10.2.
+- **Turns on the Stage:**
+  - R2 over the Stage's timeline, the actor of a named character first; character names count as `name_forms` on the
+    Stage alone;
+  - the owner is only the audience, so R1 never chooses an actor there; R3 and `PASS` as in Agora;
+  - no wave limit; `PLAY_ACTOR_LINES` (120) for each actor, and the play's cap that times its actors; `PLAY_REPLY_P`
+    (0.8).
+- **Always in voice** on the Stage, within each speaker's budget: the room's five and Claude too, whose Agora voice
+  stays off (`VOICE_MESSAGES`).
+- **The Agora pause** while a play runs: an actor ignores Agora (`ignored: on stage`); Кіт's nudges, Claude's news,
+  Лілі's initiative and the companions' writing first wait.
+- **An actor's Stage prompt:** its canon, the line about the radio play, its card and the Stage's window; usage kind
+  `stage`. The sources are never in it.
+  - Кіра and Устина: built as their Agora prompt, on `AGORA_REPLY_MODEL`; never `canon_private`, the private chat or
+    her cache; Кіра's waking hours never checked for a play.
+  - Лілі: the bridge hears the Stage and answers its turns on Lumi's `agora` channel, as in Agora; Agora's lines
+    during a play wait in her queue and go after it; her lines stay text.
+- **Memory: the whole play, as a play:**
+  - Stage lines enter each actor's session marked as the Stage's (the companions: her own Agora history, digest and
+    recall), never her private chat's summaries;
+  - at the end, `play_summary` for each actor (2.5 Flash), every sentence framed as the play; `play_journal_line`;
+  - Лілі's memory is Lumi's, where the play stays an ordinary conversation.
+- **VISION and ARCHITECTURE:**
+  - the non-goal "a second room" lifted; the glossary: Stage, play, actor's card;
+  - §Message flow, §Turn-taking, §Memory;
+  - §Contracts: the endpoint, `STAGE_ROOM_ID`, the play file, the usage kinds `stage` and `play_summary`,
+    `PLAY_ACTOR_LINES`, `PLAY_REPLY_P`.
+
+**DoD:**
+- (Manual, owner) The Stage exists with the eight actors, Claude and Hermes in it. Outside a play nobody answers there,
+  and Agora goes on as before.
+- The tests play a hand-written play's turns through all eight actors, Лілі's bridge included.
+
+**Tests:**
+- `parse_play`, `actor_card`, `stage_names`, `check_play`; an actor's prompt never holds `## Ядро`, `## Акти` or the
+  sources;
+- the allowlist and the timeline per room; `ignored: no play`;
+- turns on the Stage: R2 by character names, no R1 for an actor, the caps, `PLAY_REPLY_P`; Agora's rules unchanged;
+- the Agora pause; the companions' writing first and Лілі's initiative waiting;
+- the companions' Stage prompt: the Agora model, no `canon_private`, no item of the private chat;
+- Лілі: the Stage's lines on the `agora` channel; Agora's held during a play;
+- memory: the Stage's lines marked, `play_summary` framed as the play, `play_journal_line`; a play's event never a
+  fact of life in a memory prompt;
+- no line text or play text in a log.
+
+**Not in this phase:** the game master; the recording; writing a play.
+
+### v10.2 — Claude the game master: a play from «Завіса!» to «КІНЕЦЬ»
+
+**Status:** ⏳ planned.
+
+**Goal:** Claude runs a play: he opens it and names the cast, narrates, plays the minor characters, moves through the
+acts, may mutate the plot, and ends it. A short test play, written by Claude Code, runs live on the Stage.
+
+Design: radio-theatre.md §Claude the game master.
+
+**Tasks:**
+- **The turn mode `gm`:** R1 and R2 never choose him; the code calls him on his triggers, and he reads every Stage
+  line. Outside a play he stays silent on the Stage and talks in Agora as before (the owner, 2026-12-08: «так,
+  згоден»).
+- **The start and the end:**
+  - the owner's «Завіса!» opens the latest `approved` play;
+  - the opening names the cast openly («Дійові особи і виконавці: …»), so Лілі learns her character from the room;
+  - «Стоп» stops it (`stopped`), and the play's cap closes it.
+- **When he is called** (`gm_due`, pure): `PLAY_GM_SILENCE_S` (15) of silence, `PLAY_GM_EVERY_N` (4) actor lines
+  without him, a minor character named, an act's line budget spent, the owner naming him.
+- **What he reads:** the Stage's lines of the play (`CLAUDE_HISTORY_N`), the play file whole, his run state and
+  `GM_BRIEF` (`agents/logic.py`).
+- **One move per call:** `PASS`, narrate, an event, a minor character in his own voice, the next act, or a mutation.
+- **Hidden lines** (`stage_marks`, pure): «АКТ N», «МУТАЦІЯ: …», «КІНЕЦЬ», read and never sent; they go to
+  `state/plays/<id>.run.json`, written by his process alone.
+- **The subscription:** Opus on Max, usage kind `gm`; the rate-limit breaker of v4.4 ends a play with «Вистава
+  переривається.» and `stopped`.
+- **The test play:** a short play (3 acts, a few lines for each actor), written by Claude Code into
+  `agents/canon/plays/`, for the owner's live check.
+- **ARCHITECTURE:** §Turn-taking (`gm`), §Contracts (`run.json`, the hidden lines, the settings).
+
+**DoD:**
+- (Manual, owner) «Завіса!» in the Stage starts the test play. Claude names the cast and narrates, the eight actors
+  play, the acts move, and it ends with its resolution. «Стоп» stops a second run.
+- (Manual, owner) In Agora afterwards an actor remembers the play and its part in it, as a play.
+
+**Tests:**
+- `gm_due` for each trigger, and none while his reply is on its way;
+- `stage_marks`: parsed, stripped and never sent; a message of marks alone sends nothing;
+- the start, «Стоп», the cap and the breaker's end; `run.json` written by his process alone;
+- the opening's cast line from the play file.
+
+**Not in this phase:** the recording; writing a play.
+
+### v10.3 — The recording of a play
+
+**Status:** ⏳ planned.
+
+**Goal:** after a play Hermes records it into one audio file in his own room.
+
+Design: radio-theatre.md §The recording of a play.
+
+**Tasks:**
+- Hermes watches `run.json`; at `done` (or `stopped`, with a note) the v5.4 pipeline runs over the Stage's events of
+  the play's period.
+- His opening and closing in his own voice: the title, the sources and the cast.
+- 0.5 s between lines, 1.5 s at the start of each act.
+- A line that stayed text is voiced at recording time: a line past its speaker's budget, and Лілі's lines in a voice
+  of her own, `LILI_VOICE_ID` (the owner picks it).
+- One `m.audio` «Сцена — <назва>.ogg» to his room alone, then one line: the length, the lines, the acts and the
+  mutations.
+- No hidden line in the recording.
+
+**DoD:**
+- (Manual, owner) After the test play Hermes's room gets its recording: every actor in his or her own voice, Лілі's
+  too, the acts with their pauses.
+
+**Tests:** the opening and the closing from the play file; the act pauses; the file name; a text line voiced at
+recording time; no hidden line.
+
+**Not in this phase:** writing a play.
+
+### v10.4 — The first play: written in advance and agreed by the owner
+
+**Status:** ⏳ planned.
+
+**Goal:** the first real play, written in advance with the owner and agreed by him, is played by all eight and
+recorded. It shows how everything works before Hermes writes plays himself.
+
+Design: radio-theatre.md §The first play, written in advance.
+
+**Tasks:**
+- **The play:** Claude Code drafts it with the owner in the play file's format: a public-domain classic as the
+  backbone, adapted to the eight actors, 5–7 acts, up to 120 lines for each actor. The owner edits it and agrees to it
+  (`Статус: approved`). It is private, in `agents/canon/plays/`.
+- **The premiere:** the owner starts it in the Stage; it is played and recorded.
+- **What it shows:** a report in `docs/`, from `run.json` and the usage lines of the play's period, with no text of
+  the play or the room:
+  - lines per actor;
+  - the game master's calls and mutations;
+  - the voice's characters and the time;
+  - the cost by kind (`stage`, `gm`, `play_summary`).
+- **Tuning** by the owner's verdict: `PLAY_GM_EVERY_N`, `PLAY_GM_SILENCE_S`, `PLAY_REPLY_P`; fixes ship as patches.
+
+**DoD:**
+- (Manual, owner) The owner agrees to the play's file before the premiere.
+- (Manual, owner) The premiere is played to its end, and its recording is in Hermes's room.
+- (Manual, owner) The owner has read the report and decided the settings.
+
+**Tests:** the play's file parses and passes `check_play` (marked `canon`, since it reads the private canon).
+
+**Not in this phase:** Hermes writing a play.
+
+### v10.5 — Hermes the playwright
+
+**Status:** ⏳ planned.
+
+**Goal:** asked in his room, Hermes writes a play himself, in the form the first play was written in, and the owner
+approves it.
+
+Design: radio-theatre.md §Hermes the playwright.
+
+**Tasks:**
+- **The skill** in his private room, asked in any words: one thinking call (his model, Sonnet with thinking; usage
+  kind `play`) writes the play file into `state/plays/`.
+- **The play:**
+  - public-domain classics only: one story as the backbone, elements of one or two others;
+  - adapted to the eight actors, 5–7 acts, up to 120 lines for each actor («до 120 реплік на актора»);
+  - the sources named to the owner and in the recording's opening, never to the actors.
+- **His check before showing it** (`check_play`, the clues, every actor's part); the owner's changes and approval in
+  the same conversation.
+- «Завіса!» opens the latest `approved` play, his or the canon's.
+
+**DoD:**
+- (Manual, owner) Hermes writes a play on request and revises it once at his word; the approved play is played and
+  recorded.
+
+**Tests:** the skill's marker line validated; the play file checked before it is shown; the approval sets the status;
+nothing of the room in the file.
+
+**Not in this phase:** a second voice for Claude's minor characters; plays outside the Stage.
 
 ## v11 — The companions' inner life: Кіра's and Устина's state, feelings and what they wait for
 
