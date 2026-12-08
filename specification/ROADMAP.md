@@ -4811,7 +4811,7 @@ one stays, and code counts a slip.
 
 ## v10 — Theatre: plays on the Stage
 
-**Status:** 🔄 in progress — v10.1 released (`v10.1.0`, 2026-12-08).
+**Status:** 🔄 in progress — v10.1 and v10.2 released (`v10.1.0`, `v10.2.0`, 2026-12-08).
 
 The owner, 2026-10-25: the radio theatre is v7 (v9 since 2026-10-26: Лілі v6, Applications v7, Кіра's inner life v8, the Theatre v9; from 2026-11-05 Кіра's inner life v6, Лілі v7, Applications v8; v8 later that day, once Кіра's inner life moved to the end: Лілі v6, Applications v7, the Theatre v8, Кіра's inner life v9; v9 again on 2026-11-07, after a second companion became v6; v10 on 2026-11-10, after every agent moved to Claude as v7; v11 on 2026-11-17, after the companions' inner life moved to v9; v12 on 2026-11-18, after time and her plans became v9; v10 on 2026-12-08, before the companions' inner life and Applications, the owner: «перенеси версію 12 перед 10»). The members of Agora perform audio plays together in a second room,
 the Stage, and Hermes records each play into one file. The design is in the draft
@@ -4911,7 +4911,7 @@ Design: radio-theatre.md §Кіра, Устина and Лілі on the Stage, §T
 
 ### v10.2 — Claude the game master: a play from «Завіса!» to «КІНЕЦЬ»
 
-**Status:** 🔄 in progress — built (AGORA-295…300, 2026-12-08), the test play in the private canon; next: the deploy and the owner's live test (AGORA-301), then the review and `v10.2.0`.
+**Status:** ✅ completed — released `v10.2.0` on 2026-12-08 (AGORA-295…301). Deployed first for the owner's live test as `sha-2ce46af`: the test play «Останній трамвай» (private canon) ran all three acts to its resolution (27 actor lines); his test found Лілі's Stage lines silent («Лілі не генерить звук») — at his word («Голос уже зараз», «Її голос з Lumi») her Stage lines got her own voice from Lumi, deployed as `sha-7b9367e`; he confirmed «все працює, Лілі говорить, йдемо далі». Then reviewed ([v10.2-code-review.md](implementation/v10.2-code-review.md): 2 MEDIUM and 1 LOW fixed — an act's budget kept by code, a stalled Stage ended, a run no actor spoke in never remembered; 1 LOW to the backlog), released and deployed.
 
 **Goal:** Claude runs a play: he opens it and names the cast, narrates, plays the minor characters, moves through the
 acts, may mutate the plot, and ends it. A short test play, written by Claude Code, runs live on the Stage.
