@@ -4938,9 +4938,11 @@ Design: radio-theatre.md §Claude the game master.
 - **The test play:** a short play (3 acts, a few lines for each actor), written by Claude Code into
   `agents/canon/plays/`, for the owner's live check.
 - **ARCHITECTURE:** §Turn-taking (`gm`), §Contracts (`run.json`, the hidden lines, the settings).
-- **Carried from the v10.1 code review** ([v10.1-code-review.md](implementation/v10.1-code-review.md) #3, #6, #7):
-  - while a play of part of the members runs, Agora's R1 and fallback should rank only the members not on the Stage,
-    decided with how the cast is chosen;
+- **Agora during a play** (the owner, 2026-12-08: «так, додай у v10.2»; v10.1 code review #3): while a play runs,
+  Agora's R1, the fallback and the reservations rank only the members not in its cast. An actor on the Stage counts
+  in Agora as a member not in the room (turn mode `none` for the play's time), so the owner's unnamed line there gets
+  its answers from the rest. Every agent derives this from the shared run state; ARCHITECTURE §Turn-taking says so.
+- **Carried from the v10.1 code review** ([v10.1-code-review.md](implementation/v10.1-code-review.md) #6, #7):
   - a run's identity, so the same play performed twice is remembered twice;
   - Лілі's catch-up on the Stage's lines she missed across a restart.
 
@@ -4953,7 +4955,9 @@ Design: radio-theatre.md §Claude the game master.
 - `gm_due` for each trigger, and none while his reply is on its way;
 - `stage_marks`: parsed, stripped and never sent; a message of marks alone sends nothing;
 - the start, «Стоп», the cap and the breaker's end; `run.json` written by his process alone;
-- the opening's cast line from the play file.
+- the opening's cast line from the play file;
+- Agora during a play of part of the members: the owner's unnamed line answered by members not in the cast, the
+  fallback never an actor; with no play, Agora's ranking as before.
 
 **Not in this phase:** the recording; writing a play.
 
