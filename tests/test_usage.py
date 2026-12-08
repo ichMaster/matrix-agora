@@ -101,7 +101,8 @@ def test_kind_list_is_the_contract():
                      "scan",                               # v5.24: Opus naming what may block her prompt
                      "photo_prompt",                       # v6.5: her backup writing her fal photo's request
                      "initiative",                         # v8.3: Лілі's own line (Lumi's compose, external)
-                     "stage")                              # v10.1: an actor's line on the Stage
+                     "stage",                              # v10.1: an actor's line on the Stage
+                     "play_summary")                       # v10.1: an actor's note on a play it played
 
 
 def test_a_scan_line_from_before_agora_212_is_still_read_and_priced():

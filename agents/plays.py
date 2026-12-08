@@ -32,6 +32,7 @@ import json
 import logging
 import re
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
 log = logging.getLogger("agent.plays")
@@ -50,6 +51,13 @@ _MINORS_RE = re.compile(r"^(?:Клод|Claude)\s*:\s*(.*?)\s*$", re.IGNORECASE)
 _NOTE_RE = re.compile(r"\s*\([^)]*\)")
 SECTIONS = ("Ядро", "Персонажі", "Епізодичні", "Акти")
 REQUIRED = ("Ядро", "Персонажі", "Акти")
+
+# v10.1 (AGORA-292) — a play is remembered as a play, never as a fact of life
+STAGE_MARK = "у виставі"  # how the session and its summary tell a Stage line apart, as `PRIVATE_MARK` the private chat's
+PLAY_FRAME = ("Рядки з позначкою «у виставі» і записи про радіовиставу — це ролі в радіовиставі-імпровізації "
+              "театрального гуртка Агори, а не події життя: згадуй їх лише як виставу («у виставі я…», «мій "
+              "персонаж…»), ніколи як те, що сталося насправді.")
+PLAY_SUMMARY_WORDS = 120
 
 
 class PlayError(ValueError):
@@ -189,6 +197,47 @@ def stage_names(play: Play) -> dict[str, tuple[str, ...]]:
     return {r.localpart: r.names for r in play.cast}
 
 
+def stage_label(name: str) -> str:
+    """«Ада (у виставі)» — a Stage line's speaker in the session and its summary."""
+    return f"{name} ({STAGE_MARK})"
+
+
+def frames_play(text: str | None) -> bool:
+    """Whether a text (a session, a day's journal) holds a play's lines or entries — its request then carries
+    `PLAY_FRAME`."""
+    return bool(text) and (STAGE_MARK in text or "радіовистав" in text.lower())
+
+
+def _part_of_day(when: datetime) -> str:
+    h = when.hour
+    return "Зранку" if 5 <= h < 12 else "Вдень" if 12 <= h < 18 else "Увечері" if h >= 18 else "Вночі"
+
+
+def play_journal_line(play: Play, localpart: str, when: datetime) -> str | None:
+    """The day's fact of a play for an actor's journal, with no verb that needs its gender: «Увечері грали радіовиставу
+    «<назва>», у мене була роль: <Ім'я>, <опис>.» None: not in the cast."""
+    card = actor_card(play, localpart)
+    if card is None:
+        return None
+    return f"{_part_of_day(when)} грали радіовиставу «{play.title}», у мене була роль: {card}."
+
+
+def play_summary_request(name: str, canon: str, play: Play, localpart: str, lines: list[tuple[str, str]],
+                         max_words: int = PLAY_SUMMARY_WORDS) -> tuple[str, str] | None:
+    """(system, contents) of an actor's note on a play it played (kind `play_summary`): its own card alone — never the
+    sources, the core, the acts or another's card —, the play's lines as they were said, every sentence framed as the
+    play. None: not in the cast."""
+    card = actor_card(play, localpart)
+    if card is None:
+        return None
+    system = (f"{canon}\n\nТи — {name}. У театральному гуртку Агори ти грав(-ла) роль у радіовиставі-імпровізації "
+              f"«{play.title}»: {card}. Запиши для себе коротку нотатку про цю виставу — від першої особи, не більше "
+              f"{max_words} слів: як вона називалася, кого ти грав(-ла), що твій персонаж казав і робив, що з ним "
+              "сталося і чим закінчилася вистава. Кожне речення — як про виставу («у виставі я…», «мій персонаж…»): "
+              "це роль, а не твоє життя. Лише сама нотатка, без вступу.")
+    return system, "Репліки вистави:\n" + "\n".join(f"{who}: {text}" for who, text in lines)
+
+
 def play_cap(play: Play, actor_lines: int) -> int:
     """The play's cap: each actor's cap (`PLAY_ACTOR_LINES`) times its actors."""
     return max(actor_lines, 0) * len(play.cast)
@@ -263,6 +312,16 @@ def load_play(play_id: str, canon_dir: Path = CANON_PLAYS, state_dir: Path = STA
         _PARSED[path] = (mtime, play)
         return play
     return None
+
+
+def finished_runs(state_dir: Path = STATE_PLAYS) -> list[Run]:
+    """The runs that left `running` (`done`, `stopped`), oldest first — each actor remembers each once."""
+    try:
+        paths = sorted(state_dir.glob("*.run.json"))
+    except OSError:
+        return []
+    runs = [run for run in (load_run(p) for p in paths) if run is not None and run.status != "running"]
+    return sorted(runs, key=lambda r: (r.started_ms, r.play))
 
 
 def running_play(state_dir: Path = STATE_PLAYS, canon_dir: Path = CANON_PLAYS) -> tuple[Run, Play] | None:

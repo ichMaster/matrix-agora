@@ -27,14 +27,15 @@ import numpy as np
 from agents.world import ago, local_now, stamp
 
 # facts (v5.8, `facts`): searchable by a private recall only; v5.12 (`thoughts`): her thoughts — `thought` (on what
-# she read, on Agora) recalled anywhere, `thought_private` (on the private chat) alone with the owner only
-PLACES = ("agora", "private", "facts", "thought", "thought_private")
+# she read, on Agora) recalled anywhere, `thought_private` (on the private chat) alone with the owner only; v10.1:
+# `stage` — a play's lines on the Stage, recalled in Agora and alone with him, always as the play's
+PLACES = ("agora", "private", "facts", "thought", "thought_private", "stage")
 THOUGHT_PLACES = ("thought", "thought_private")
 RRF_K = 60       # Noos's reciprocal rank fusion constant
 CANDIDATES = 50  # each ranked list's length before the fusion
 _WORD_RE = re.compile(r"\w+", re.UNICODE)
 LINE_MAX_CHARS = 400  # a recalled line is cut here: the gist, not a long news item in full
-PLACE_LABEL = {"agora": "в Агорі", "private": "наодинці"}
+PLACE_LABEL = {"agora": "в Агорі", "private": "наодинці", "stage": "у виставі"}
 # the prompt sections (ARCHITECTURE §Prompt assembly) — her memory, never told as what is said now
 RECALL_TITLE = "Тобі згадується з давніших розмов (це пам'ять, а не те, що кажуть зараз):"
 RECALL_TITLE_THOUGHTS = "Тобі згадується з давніших розмов і твоїх думок (це пам'ять, а не те, що кажуть зараз):"

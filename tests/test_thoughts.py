@@ -181,8 +181,8 @@ def test_the_private_recall_finds_her_thoughts_and_agora_never_a_private_one(tmp
     agent.keep_thought(at(2026, 10, 19, 9), Thought("09:00", "news", "thought", "zaxid", "Телескоп — це масштаб."))
     agent.keep_thought(at(2026, 10, 19, 22), Thought("22:00", "reflection", "thought_private", "private",
                                                      "Про телескоп я сказала йому не все."))
-    assert agent.private_places == ("agora", "private", "facts", "thought", "thought_private")
-    assert agent.agora_places == ("agora", "thought")
+    assert agent.private_places == ("agora", "private", "facts", "thought", "thought_private", "stage")  # v10.1
+    assert agent.agora_places == ("agora", "thought", "stage")  # v10.1: the plays she played
     private = asyncio.run(agent.recall_section("телескоп", agent.private_places, set()))
     agora = asyncio.run(agent.recall_section("телескоп", agent.agora_places, set()))
     assert "вчора я думала: Телескоп — це масштаб." in private and "сказала йому не все" in private
@@ -200,7 +200,7 @@ def test_a_recalled_thought_comes_alone_without_its_neighbours(tmp_path, monkeyp
 
 def test_without_thoughts_the_recall_places_are_unchanged(tmp_path, monkeypatch):
     agent = kira_agent(tmp_path, monkeypatch)
-    assert agent.private_places == ("agora", "private", "facts") and agent.agora_places == ("agora",)
+    assert agent.private_places == ("agora", "private", "facts", "stage") and agent.agora_places == ("agora", "stage")
     assert agent.day_thoughts(at(2026, 10, 20).date()) == []
 
 

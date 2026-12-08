@@ -277,7 +277,17 @@ from agents.plans import (
     split_summary,
     strip_tags,
 )
-from agents.plays import CANON_PLAYS, running_play
+from agents.plays import (
+    CANON_PLAYS,
+    PLAY_SUMMARY_WORDS,
+    STAGE_MARK,
+    finished_runs,
+    load_play,
+    play_journal_line,
+    play_summary_request,
+    running_play,
+    stage_label,
+)
 from agents.private import (
     CHECKLIST_RULE,
     CHECKLIST_RULE_AGORA,
@@ -347,7 +357,7 @@ from agents.scan import (
     scan_line,
     soften,
 )
-from agents.settings import VOICE_ID_RE, live_value
+from agents.settings import VOICE_ID_RE, live_value, save_json
 from agents.settings import start as settings_start
 from agents.sky import SKY_MAX_TOKENS, clean_sky, load_sky, save_sky, sky_query
 from agents.speech import speakers_month_chars, voice_due, voice_message, voiceable
@@ -1252,14 +1262,83 @@ class Agent:
         now_ms = int(getattr(event, "server_timestamp", 0) or time.time() * 1000)
         event_id = str(getattr(event, "event_id", "") or f"${now_ms}:stage:{len(self.stage.lines)}")
         speaker = self.names.get(event.sender, event.sender)
-        self.stage.add(speaker, event.body, now_ms, event_id)
+        fresh = self.stage.add(speaker, event.body, now_ms, event_id)
         playing = self.play_now()
+        if fresh and playing is not None and self.cfg.localpart in playing[1].actors:
+            self._remember_stage_line(speaker, event.body, now_ms, event_id)
         verdict = should_handle(self.cfg.stage_room_id, event.sender, self.cfg, self.others,
                                 play=playing[1] if playing else None)
         if not verdict.handle:
             log.info("ignored: %s (room %s)", verdict.reason, self.cfg.stage_room_id)
             return
         self.on_stage_line(event.sender, event.body, event_id, now_ms, playing)
+
+    def _remember_stage_line(self, speaker: str, text: str, ts_ms: int, event_id: str) -> None:
+        """v10.1 (AGORA-292) — an actor of the running play keeps each of its lines (its own too) as the play's: in its
+        session marked «у виставі» (`stage_label`), so the summary tells them from the room's talk, and in her archive
+        under the place `stage`, so her recall finds them as the play's."""
+        if self.cfg.can("summary"):
+            self.session.append((stage_label(speaker), text))
+            if len(self.session) > 2 * self.session_max:
+                self.session = self.session[-2 * self.session_max:]
+        self._archive(event_id, ts_ms, "stage", "matrix", speaker, text)
+
+    @property
+    def plays_file(self) -> Path:
+        """v10.1 — the plays this actor has remembered (their ids), so a restart never writes one twice."""
+        return self.memory_file.parent / f"{self.cfg.localpart}.plays.json"
+
+    def _plays_remembered(self) -> list[str]:
+        try:
+            got = json.loads(self.plays_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return []
+        return [x for x in got.get("remembered", []) if isinstance(x, str)] if isinstance(got, dict) else []
+
+    async def play_tick(self) -> int:
+        """v10.1 (AGORA-292) — after a play (its run left `running`), once per actor per play: its journal line and its
+        note on the play (`play_summary`). Never for a play it was not in, never twice. How many it remembered."""
+        if not self.cfg.stage_room_id or self.llm is None or not self.cfg.can("summary"):
+            return 0
+        done = self._plays_remembered()
+        count = 0
+        for run in finished_runs(self.plays_dir):
+            if run.play in done:
+                continue
+            play = load_play(run.play, self.plays_canon, self.plays_dir)
+            if play is None:
+                continue  # its file may come back; logged by its id in `load_play`
+            if play.role(self.cfg.localpart) is not None:
+                await self.remember_play(run, play)
+                count += 1
+            done.append(run.play)
+            save_json(self.plays_file, {"remembered": done[-200:]})
+        return count
+
+    async def remember_play(self, run, play) -> None:
+        """The day's fact of the play (`play_journal_line`), then its note on it (`play_summary`, one background call
+        over the play's lines it saw), both into the journal — every word framed as the play."""
+        end = run.ended_ms if run.ended_ms is not None else self.clock()
+        lines = [(line.speaker, line.text) for line in self.stage.since(run.started_ms) if line.ts_ms <= end]
+        when = local_now(run.started_ms or end, self.tz)
+        fact = play_journal_line(play, self.cfg.localpart, when)
+        if fact:
+            self.append_journal(fact)
+        if not lines:
+            log.info("play: %s remembered (no lines seen)", run.play)
+            return
+        request = play_summary_request(self.cfg.name, self.cfg.canon, play, self.cfg.localpart, lines,
+                                       PLAY_SUMMARY_WORDS)
+        if request is None:
+            return
+        system, contents = request
+        text = await self.llm.generate(contents, system, max_output_tokens=PLAY_SUMMARY_WORDS * 3,
+                                       kind="play_summary")
+        if not text:
+            log.error("play: %s — its note failed (the journal line kept)", run.play)
+            return
+        self.append_journal(cap_words(text.strip(), PLAY_SUMMARY_WORDS))
+        log.info("play: %s remembered (%d lines)", run.play, len(lines))
 
     def decide_stage(self, sender: str, text: str, event_id: str, playing):
         """The Stage's turn rule for one line of the running play (`decide_stage_reply`), over the Stage's own
@@ -2439,13 +2518,15 @@ class Agent:
 
     @property
     def private_places(self) -> tuple[str, ...]:
-        """What her private recall searches: both rooms and her facts; v5.12: all her thoughts."""
-        return ("agora", "private", "facts", *(THOUGHT_PLACES if self.cfg.can("thoughts") else ()))
+        """What her private recall searches: both rooms and her facts; v5.12: all her thoughts; v10.1: the plays she
+        played, so she can tell him about them."""
+        return ("agora", "private", "facts", *(THOUGHT_PLACES if self.cfg.can("thoughts") else ()), "stage")
 
     @property
     def agora_places(self) -> tuple[str, ...]:
-        """What her Agora recall searches: Agora only; v5.12: and her thoughts but those on the private chat."""
-        return ("agora", "thought") if self.cfg.can("thoughts") else ("agora",)
+        """What her Agora recall searches: Agora only; v5.12: and her thoughts but those on the private chat; v10.1:
+        and the plays she played."""
+        return ("agora", "thought", "stage") if self.cfg.can("thoughts") else ("agora", "stage")
 
     def agora_now_section(self) -> str | None:
         """Agora's latest `PRIVATE_AGORA_N` lines of today (local), for the private chat."""
@@ -2513,6 +2594,7 @@ class Agent:
         """At a session's end: one call (GEMINI_MODEL, kind `facts`) reads the session and what she knows, and
         returns new facts and the replacements of stale ones — validated, or nothing changes. Only a session in which
         the owner spoke. Whether the lines are done with (a valid answer, or nothing to learn)."""
+        session = [(who, t) for who, t in session if STAGE_MARK not in who]  # v10.1: a play is no fact about him
         if not any(who.startswith("Ich") for who, _ in session):
             return True  # nothing to learn: done
         held = [f for f in load_facts(self.facts_dir) if f.mark not in CLOSED_MARKS]  # v5.14: never a closed one
@@ -5546,6 +5628,11 @@ class Agent:
                 self._spawn(self.ensure_talk())
             if self.cfg.can("private") and self.talk_digest_is_due():  # v7.6: her day's running digest
                 self._spawn(self.ensure_talk_digest())
+            if self.cfg.stage_room_id:  # v10.1: a play it played, remembered once it is over
+                try:
+                    await self.play_tick()
+                except Exception:
+                    log.exception("play memory failed (bot keeps running)")
             if self.cfg.can("nudge"):  # v4.3: the cat speaks first
                 try:
                     await self.maybe_nudge()

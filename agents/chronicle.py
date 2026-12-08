@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 from datetime import date, datetime, timedelta
 
+from agents.plays import PLAY_FRAME, frames_play
 from agents.world import MONTHS_GEN, WEEKDAYS, day_label, month_label, part_of_day, week_label, year_label
 
 WORD_RE = re.compile(r"[\w'ʼ’]+", re.UNICODE)
@@ -149,6 +150,8 @@ def day_memory_request(name: str, canon: str, day: date, chapter_body: str,
         parts.append(f"Як минав той день (твої нотатки протягом дня):\n{today_block}")
     parts.append(f"Журнал розмов в Агорі за той день:\n{journal}" if journal
                  else "Того дня розмов в Агорі не було.")
+    if frames_play(journal):  # v10.1: a play in the journal stays a play in her memory
+        parts.append(PLAY_FRAME)
     label = f"{WEEKDAYS[day.weekday()]}, {day.day} {MONTHS_GEN[day.month - 1]} {day.year}"
     parts.append(
         f"Напиши свій спогад про цей день ({label}), не більше {max_words} слів, у минулому часі, "
@@ -186,6 +189,8 @@ def today_request(name: str, canon: str, now: datetime, chapter_body: str, plan:
         parts.append(f"Що з тобою сьогодні сталося (це справді було):\n{events}")
     if journal:
         parts.append(f"Розмови в Агорі сьогодні:\n{journal}")
+        if frames_play(journal):  # v10.1: a play today is a play in «Сьогодні» too
+            parts.append(PLAY_FRAME)
     if previous:
         parts.append(f"Твоя попередня нотатка про сьогодні:\n{previous}")
     parts.append(

@@ -11,6 +11,8 @@ import logging
 import os
 from pathlib import Path
 
+from agents.plays import PLAY_FRAME, STAGE_MARK
+
 log = logging.getLogger("agent.memory")
 
 
@@ -72,6 +74,8 @@ def build_summary_request(
     )
     if human:
         system += f"\n\n{HUMAN_MEMORY}"
+    if any(STAGE_MARK in who for who, _ in session):  # v10.1: a play's lines are a role, never a fact of life
+        system += f"\n\n{PLAY_FRAME}"
     lines = "\n".join(f"{who}: {text}" for who, text in session)
     contents = (f"Попередня нотатка: {previous}\n\n" if previous else "") + f"Розмова:\n{lines}"
     return system, contents

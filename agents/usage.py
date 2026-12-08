@@ -29,7 +29,8 @@ KINDS = ("reply", "summary", "plan", "day_memory", "digest", "today", "mood",
                                               # AGORA-212 — its lines stay readable)
          "photo_prompt",                      # v6.5: her backup writing her fal photo's request
          "initiative",                        # v8.3: Лілі's own line, composed by Lumi (the bridge's external line)
-         "stage")                             # v10.1: an actor's line on the Stage (an answer, on Agora's model)
+         "stage",                             # v10.1: an actor's line on the Stage (an answer, on Agora's model)
+         "play_summary")                      # v10.1: an actor's note on a play it played (GEMINI_MODEL)
 # v4.4 — how a call is paid: `api` (Gemini, priced), `subscription` (Claude on the Max plan; v5.1 also the ElevenLabs
 # plan's credits), `external` (Lumi's own)
 BILLING = ("api", "subscription", "external")
