@@ -1535,7 +1535,9 @@ class Agent:
             play = load_play(run.play, self.plays_canon, self.plays_dir)
             if play is None:
                 continue  # its file may come back; logged by its id in `load_play`
-            if play.role(self.cfg.localpart) is not None:
+            if play.role(self.cfg.localpart) is not None and not run.legacy and run.lines == 0:
+                log.info("play: %s not remembered (no actor spoke)", run.play)  # code review v10.2 #3: a slip, no play
+            elif play.role(self.cfg.localpart) is not None:
                 await self.remember_play(run, play)
                 count += 1
             done.append(run.key)

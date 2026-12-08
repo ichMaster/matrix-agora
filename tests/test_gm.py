@@ -104,12 +104,30 @@ def test_the_same_play_performed_twice_is_remembered_twice(tmp_path):
     agent.plays_file.parent.mkdir(parents=True, exist_ok=True)
     agent.plays_file.write_text(json.dumps({"remembered": ["klyuch"]}), encoding="utf-8")   # v10.1's entry
     assert asyncio.run(agent.play_tick()) == 0
-    save_run(agent.plays_dir, end_run(start_run("klyuch", 1000), "done", 2000))
-    save_run(agent.plays_dir, end_run(start_run("klyuch", 3000), "stopped", 4000))
+    save_run(agent.plays_dir, end_run(start_run("klyuch", 1000), "done", 2000, 12))
+    save_run(agent.plays_dir, end_run(start_run("klyuch", 3000), "stopped", 4000, 5))
     assert asyncio.run(agent.play_tick()) == 2
     assert asyncio.run(agent.play_tick()) == 0
     remembered = json.loads(agent.plays_file.read_text(encoding="utf-8"))["remembered"]
     assert remembered == ["klyuch", "klyuch@1000", "klyuch@3000"]
+
+
+def test_a_run_no_actor_spoke_in_is_never_remembered_and_never_looked_at_again(tmp_path, caplog):
+    """Code review v10.2 #3: «Завіса!» then «Стоп» at once — a run of 0 lines — leaves no journal line and no note;
+    v10.1's hand-written run (its `lines` by hand) is remembered as before."""
+    agent = make_agent(tmp_path)
+    agent.llm = NoteLLM()
+    agent.plays_canon.mkdir(parents=True)
+    (agent.plays_canon / "klyuch.md").write_text(PLAY, encoding="utf-8")
+    save_run(agent.plays_dir, end_run(start_run("klyuch", 1000), "stopped", 1500, 0))
+    with caplog.at_level("INFO"):
+        assert asyncio.run(agent.play_tick()) == 0
+    assert "play: klyuch not remembered (no actor spoke)" in caplog.text and agent.llm.calls == []
+    assert not list(agent.memory_file.parent.glob("*.days/*.talk.md"))
+    assert json.loads(agent.plays_file.read_text(encoding="utf-8"))["remembered"] == ["klyuch@1000"]
+    (agent.plays_dir / "klyuch.run.json").write_text(json.dumps({"play": "klyuch", "status": "done"}),
+                                                     encoding="utf-8")       # v10.1's, `lines` 0
+    assert asyncio.run(agent.play_tick()) == 1
 
 
 # --- his hidden lines ------------------------------------------------------------------------------------------------
