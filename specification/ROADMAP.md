@@ -4943,6 +4943,9 @@ Design: radio-theatre.md §Claude the game master.
   Agora's R1, the fallback and the reservations rank only the members not in its cast. An actor on the Stage counts
   in Agora as a member not in the room (turn mode `none` for the play's time), so the owner's unnamed line there gets
   its answers from the rest. Every agent derives this from the shared run state; ARCHITECTURE §Turn-taking says so.
+- **Лілі's voice on the Stage** (the owner's live test, 2026-12-08: «Лілі не генерить звук» → «Голос уже зараз»,
+  «Її голос з Lumi»): her lines there go out first in her own voice — Lumi's (`LILI_VOICE_ID`, `eleven_v4_turbo`) —
+  as every actor's; in Agora they stay text. v10.3's recording then finds them voiced.
 - **Carried from the v10.1 code review** ([v10.1-code-review.md](implementation/v10.1-code-review.md) #6, #7):
   - a run's identity, so the same play performed twice is remembered twice;
   - Лілі's catch-up on the Stage's lines she missed across a restart.

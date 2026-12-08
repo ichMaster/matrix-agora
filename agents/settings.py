@@ -447,7 +447,10 @@ def concerns(setting: Setting, member: Member) -> bool:
     if member.type == "herald" and kind not in ("cap", "client"):  # v7.1: Hermes on Claude reads his client's
         return False
     if member.type == "bridge":  # v8.1: Лілі reads the room's shared turn settings — her model, memory and voice are
-        # Lumi's; v8.3: and the room's rules for her own line (`initiative`), while she holds it
+        # Lumi's; v8.3: and the room's rules for her own line (`initiative`), while she holds it; v10.2: her voice's
+        # (`voice`) — but its share and the panel's switch never touch her: the Stage always, Agora never
+        if setting.name in ("VOICE_REPLY_P", "VOICE_MESSAGES"):
+            return False
         return setting.scope == "shared" or (kind == "cap" and value in member.capabilities)
     if setting.scope == "shared":
         return True

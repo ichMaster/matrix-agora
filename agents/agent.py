@@ -3639,13 +3639,15 @@ class Agent:
         `m.text` — the only form the iPhone's Element shows the words in (it renders no media caption; the owner,
         2026-10-18). The other agents read the text. `mark` (v5.15): a line above the text only, never voiced. Never a
         word in a log. v10.1: a line on the Stage is always voiced — `VOICE_MESSAGES` off or not, within the monthly
-        cap."""
+        cap. v10.2: a bridge (Лілі) with a voice speaks in it on the Stage alone."""
         voice_of = self._transcript_voice.get(answering or "") or None
         on_stage = bool(self.cfg.stage_room_id) and room_id == self.cfg.stage_room_id
         text, speech = spoken(text)  # v5.9: her voice gets the tags, the message her words
         why = self.voice_off
+        if self.tts is not None and not on_stage and self.cfg.type == "bridge":
+            why = "stage only"  # v10.2: Лілі's voice is the Stage's alone — in Agora her words stay Lumi's text
         # v7.6: the panel's switch, at once; v10.1: a line on the Stage is always voiced, the switch aside
-        if self.tts is not None and not on_stage and self._voice_switched_off():
+        elif self.tts is not None and not on_stage and self._voice_switched_off():
             why = "switched off"
         elif self.tts is not None:
             if not voiceable(text) or not voiceable(speech):  # v5.12 review #3: a link alone is never voiced

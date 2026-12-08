@@ -434,7 +434,8 @@ def test_the_voice_key_reaches_exactly_the_members_who_speak():
     never the panel or the report; synced privately."""
     readers = {n for n, svc in SERVICES.items()
                if any((e.get("path") if isinstance(e, dict) else e) == "voice.env" for e in svc.get("env_file", []))}
-    assert readers == {"ada", "bruno", "leon", "mia", "irma", "kira", "ustyna", "kit", "claude", "hermes"}  # v5.5, v6.3
+    assert readers == {"ada", "bruno", "leon", "mia", "irma", "kira", "ustyna", "kit", "claude", "hermes",  # v5.5, v6.3
+                       "lili"}                                                   # v10.2: her voice on the Stage
     assert env_keys(ROOT / "server" / "voice.env.example") == {"ELEVENLABS_API_KEY"}
     deploy = (ROOT / "server" / "deploy.sh").read_text()
     assert 'VOICE_ENV="$REPO_DIR/server/voice.env"' in deploy and "chmod 600 ~/$REMOTE_DIR/voice.env" in deploy
@@ -571,7 +572,9 @@ def test_the_subscription_file_holds_the_token_alone_and_is_synced_privately_nev
 def test_lili_runs_the_shared_image_with_the_shared_file_and_her_own_and_nothing_else():
     svc = SERVICES["lili"]
     assert svc["image"] == IMAGE and svc["command"] == ["agents/lili.toml"] and svc["init"] is True
-    assert svc["env_file"] == [{"path": ".env", "required": False}, {"path": "lili.env", "required": False}]
+    assert svc["env_file"] == [{"path": ".env", "required": False}, {"path": "lili.env", "required": False},
+                               {"path": "voice.env", "required": False}]           # v10.2: her voice on the Stage
+    assert svc["environment"]["ELEVENLABS_MODEL"] == "eleven_v4_turbo"                # as Lumi speaks it
     assert svc["environment"]["HOMESERVER"] == "http://homeserver:8008" and svc["user"] == "1000:1000"
     assert svc["volumes"] == ["../state:/app/state", PLAYS_MOUNT]  # no canon: her mind is Lumi's; v10.2: the plays
     assert svc["stop_grace_period"] == "30s" and "ports" not in svc and "tmpfs" not in svc

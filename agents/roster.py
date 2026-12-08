@@ -44,13 +44,15 @@ TYPES: dict[str, frozenset[str]] = {
     "herald": frozenset({"canon", "digest", "transcribe"}),
     # v8.1 — a bridge (Лілі): another agent's own mind behind an API (Lumi's `agora` space) — no canon, no life, no
     # memory and no voice of ours; she hears the room and answers when named, through `agents/bridge.py`;
-    # v8.3 — she may open a line herself when Lumi offers one (`initiative`), under the room's rules
+    # v8.3 — she may open a line herself when Lumi offers one (`initiative`), under the room's rules;
+    # v10.2 — her TOML may give her a voice (`voice`): Lumi's own voice of her, on the Stage alone
     "bridge": frozenset({"initiative"}),
 }
 CREATURE_ONLY = frozenset({"pastlife", "nudge"})  # v4.3: no persona remembers a past life or speaks first
 ASSISTANT_ONLY = frozenset({"news", "gm"})         # v4.5: only Claude brings news unasked; v10.2: and runs a play
 HERALD_ONLY = frozenset({"digest", "transcribe"})  # v5.1: only the herald digests; v5.2: and transcribes
 BRIDGE_ONLY = frozenset({"initiative"})            # v8.3: only a bridge posts Lumi's offers
+BRIDGE_MAY = BRIDGE_ONLY | {"voice"}               # v10.2: and her voice — the Stage's alone (the owner, 2026-12-08)
 PERSONA_ONLY = frozenset({"private", "telegram", "recall", "facts", "emotion", "events", "thoughts", "fallback",
                           "photos", "videos", "talk", "photos_fal", "stamps", "checklist"})  # v5.6: a private chat with the owner is a person's;
                                                   # no type has it by default — a person's TOML switches it on;
@@ -141,9 +143,10 @@ def parse_member(localpart: str, data: dict, source: str = "<toml>") -> Member:
             raise RosterError(f"{source}: '{cap}' belongs to the persona type only")
     if (kind == "bridge") != (engine == "lumi-http"):  # v8.1: the bridge speaks through Lumi alone, and only it
         raise RosterError(f"{source}: a bridge runs on 'lumi-http', and 'lumi-http' belongs to a bridge alone")
-    if kind == "bridge" and caps - BRIDGE_ONLY:  # v8.1: her memory, voice and mind are Lumi's; v8.3: but `initiative`
-        raise RosterError(f"{source}: a bridge takes no capability but 'initiative', got "
-                          f"{', '.join(sorted(caps - BRIDGE_ONLY))}")
+    if kind == "bridge" and caps - BRIDGE_MAY:  # v8.1: her memory and mind are Lumi's; v8.3: but `initiative`;
+        # v10.2: and `voice` — her lines on the Stage in Lumi's own voice of her
+        raise RosterError(f"{source}: a bridge takes no capability but 'initiative' and 'voice', got "
+                          f"{', '.join(sorted(caps - BRIDGE_MAY))}")
     for cap, needs in NEEDS.items():
         for needed in (needs if isinstance(needs, tuple) else (needs,)):
             if cap in caps and needed not in caps:

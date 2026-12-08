@@ -302,9 +302,12 @@ services:
         required: false
       - path: lili.env                           # LUMI_URL, LUMI_ROOM_TOKEN — the room's token, never Lumi's owner token
         required: false                          # — read by no other service
+      - path: voice.env                          # v10.2: ELEVENLABS_API_KEY — her voice on the Stage (LILI_VOICE_ID)
+        required: false
     environment:
       HOMESERVER: http://homeserver:8008         # the compose network; the LAN URL stays for dev mode
       TZ: ${TIMEZONE:-Europe/Kyiv}
+      ELEVENLABS_MODEL: eleven_v4_turbo          # v10.2: her voice's model, as Lumi speaks it
     user: "1000:1000"                            # the host user: the bind-mounted state/ stays theirs
     volumes:
       - ../state:/app/state

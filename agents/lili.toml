@@ -6,6 +6,11 @@ engine = "lumi-http"     # Lumi's agora space API v1 (tests/fixtures/lumi_agora_
 # «Лілі», and «Стхіра» — her other name — in its cases (the room names her either way)
 name_forms = ["лілі", "стхіра", "стхіри", "стхірі", "стхіру", "стхірою", "стхіро"]
 
+[capabilities]
+# v10.2 (the owner, 2026-12-08: «Голос уже зараз»): her lines on the Stage in her own voice — Lumi's (LILI_VOICE_ID in
+# server/.env, ElevenLabs eleven_v4_turbo as in Lumi); in Agora her words stay text
+voice = true
+
 [turns]
 mode = "ranked"          # v8.2 (the owner, G5: «все гаразд ідемо далі»): chosen by R1/R2 like Ада (v8.1: mention-only)
 weight = 1

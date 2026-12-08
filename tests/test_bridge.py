@@ -889,3 +889,42 @@ def test_outside_a_play_or_its_cast_her_stage_catch_up_is_nothing():
     assert b.stage_catch_up() == 0 and b.queue == []
     (b.plays_canon / "klyuch.md").write_text(PLAY, encoding="utf-8")
     assert b.stage_catch_up() == 5                                            # the first start: every line but hers
+
+
+# --- v10.2 (the owner's test, 2026-12-08: «Лілі не генерить звук» → «Голос уже зараз»): her voice on the Stage alone ---
+def voiced(monkeypatch, tmp_path):
+    from nio import UploadResponse
+
+    from agents import speech as speech_mod
+    from tests.test_voiced_lines import KEY, FakeTTS, fake_encode
+    monkeypatch.setenv("VOICE_ID", "LiliVoice0123456789x")
+    monkeypatch.setenv("ELEVENLABS_API_KEY", KEY)
+    monkeypatch.setenv("VOICE_MESSAGES", "on")
+    monkeypatch.setattr(speech_mod, "encode_opus", fake_encode)
+    b, _ = make(cfg=replace(CFG, capabilities=frozenset({"initiative", "voice"}), stage_room_id=STAGE))
+    assert b.tts is not None and b.voice_off is None
+    b.tts = FakeTTS()
+    b.memory_file = tmp_path / "lili.memory.md"
+    b.client.upload = AsyncMock(return_value=(UploadResponse(content_uri="mxc://agora.lan/lili"), None))
+    return b
+
+
+def test_her_line_on_the_stage_goes_in_her_voice_and_in_agora_as_text(monkeypatch, tmp_path, caplog):
+    b = voiced(monkeypatch, tmp_path)
+    with caplog.at_level("INFO"):
+        asyncio.run(b.send_line(STAGE, "Я Віра, і я все бачила.", "$s1", answering="$s1"))
+    kinds = [c.kwargs["content"]["msgtype"] for c in b.client.room_send.await_args_list]
+    assert kinds == ["m.audio", "m.text"] and b.voice_sent and b.tts.texts == ["Я Віра, і я все бачила."]
+    assert "voice: sent" in caplog.text and "Віра" not in caplog.text
+    b.client.room_send.reset_mock()
+    asyncio.run(b.send_line(ROOM, "А в Агорі я просто пишу.", "$a1", answering="$a1"))
+    assert [c.kwargs["content"]["msgtype"] for c in b.client.room_send.await_args_list] == ["m.text"]
+    assert not b.voice_sent and b.tts.texts == ["Я Віра, і я все бачила."]           # no TTS call for Agora
+
+
+def test_without_her_voice_id_every_line_of_hers_stays_text(monkeypatch, tmp_path):
+    monkeypatch.delenv("VOICE_ID", raising=False)
+    b, _ = make(cfg=replace(CFG, capabilities=frozenset({"initiative", "voice"}), stage_room_id=STAGE))
+    assert b.tts is None and b.voice_off == "no voice id"
+    asyncio.run(b.send_line(STAGE, "Я Віра.", "$s1"))
+    assert [c.kwargs["content"]["msgtype"] for c in b.client.room_send.await_args_list] == ["m.text"]
