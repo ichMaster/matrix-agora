@@ -77,6 +77,9 @@ class AgentConfig:
     # v8.3.6 (the owner, 2026-11-17: «вона далі використовує ваще, але це було забрати»): the words she never says,
     # each with the word said instead (`swap`, swapped in code before her history, `logic.swap_words`)
     swap: tuple[tuple[str, str], ...] = ()
+    # v10.1 — the Stage, Agora's second room (`[agora.endpoints] stage`, `STAGE_ROOM_ID`); "": no Stage, every Stage
+    # path off
+    stage_room_id: str = ""
 
     def can(self, capability: str) -> bool:
         return capability in self.capabilities
@@ -281,6 +284,7 @@ def load_config(toml_path: str | Path, env: dict[str, str] | None = None,
         canon_backup=canon_backup,
         homeserver=_require(env, sim.endpoints["homeserver"]),
         room_id=_require(env, sim.endpoints["room"]),
+        stage_room_id=env.get(sim.endpoints["stage"], "").strip() if "stage" in sim.endpoints else "",
         owner=_require(env, "OWNER"),
         password=_require(env, f"{localpart.upper()}_PASSWORD"),
         life=life,

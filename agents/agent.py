@@ -276,6 +276,7 @@ from agents.plans import (
     split_summary,
     strip_tags,
 )
+from agents.plays import CANON_PLAYS, running_play
 from agents.private import (
     CHECKLIST_RULE,
     CHECKLIST_RULE_AGORA,
@@ -349,6 +350,7 @@ from agents.settings import VOICE_ID_RE, live_value
 from agents.settings import start as settings_start
 from agents.sky import SKY_MAX_TOKENS, clean_sky, load_sky, save_sky, sky_query
 from agents.speech import speakers_month_chars, voice_due, voice_message, voiceable
+from agents.stage import StageRoom
 from agents.style import FILLERS, style_line
 from agents.talk import (
     FINER,
@@ -1007,6 +1009,10 @@ class Agent:
         self.member_ids = frozenset(m.user_id for m in self.roster.values())
         self._transcript_voice: dict[str, str] = {}  # a transcript's event id → the owner's voice it answers (RAM)
         self._nudging = False
+        # v10.1 — the Stage, Agora's second room: its own lines, timeline and window (Agora's stay the attributes
+        # above); the plays written in advance, read from the private canon
+        self.stage = StageRoom()
+        self.plays_canon = CANON_PLAYS
 
     async def login(self) -> None:
         await matrix_login(self.client, self.cfg.localpart, self.cfg.password, self.cfg.state_file)
@@ -1092,6 +1098,10 @@ class Agent:
             token = end
         n = self.seed_context(events)
         log.info("%s: context seeded with %d room messages", self.cfg.localpart, n)
+        try:
+            await self.stage_backfill(from_token)  # v10.1: the Stage's own window
+        except Exception:
+            log.exception("stage backfill failed (starting without it)")
 
     async def join_pending_invites(self) -> None:
         """Invites that arrived before this start sit in the first sync; the
@@ -1100,7 +1110,7 @@ class Agent:
             inviter = getattr(room, "inviter", None)
             if inviter and should_join_invite(room_id, inviter, self.cfg, self._live_private_room()):
                 log.info("joining %s (pending invite from owner)", room_id)
-                if await self.join_room(room_id) and room_id != self.cfg.room_id:
+                if await self.join_room(room_id) and room_id not in (self.cfg.room_id, self.cfg.stage_room_id):
                     await self._move_private_room(room_id)
             else:
                 log.info("ignored: pending invite to %s from %s", room_id, inviter)
@@ -1112,7 +1122,7 @@ class Agent:
                 return
             if should_join_invite(room.room_id, event.sender, self.cfg, self._live_private_room()):
                 log.info("joining %s (invited by owner)", room.room_id)
-                if await self.join_room(room.room_id) and room.room_id != self.cfg.room_id:
+                if await self.join_room(room.room_id) and room.room_id not in (self.cfg.room_id, self.cfg.stage_room_id):
                     await self._move_private_room(room.room_id)
             else:
                 log.info("ignored: invite to %s from %s", room.room_id, event.sender)
@@ -1126,6 +1136,9 @@ class Agent:
                 return  # first-sync backlog: never replay history
             if self.private_room is not None and room.room_id == self.private_room:
                 self.on_private(event)  # v5.6: the private chat — outside Agora's turn-taking
+                return
+            if self.cfg.stage_room_id and room.room_id == self.cfg.stage_room_id:
+                self.on_stage(event)  # v10.1: the Stage — its own timeline, window and rules
                 return
             if room.room_id == self.cfg.room_id:
                 event = self._heard(event)  # v5.2: Hermes's transcript of the owner's voice is the owner's line
@@ -1154,7 +1167,9 @@ class Agent:
                     and (self.last_attempt_ms is None or self.clock() - self.last_attempt_ms >= 60_000)
                 ):
                     self._spawn(self.summarize())  # timeline cap → early summary (rate-limited)
-            verdict = should_handle(room.room_id, event.sender, self.cfg, self.others)
+            playing = self.play_now()  # v10.1: an actor of the running play is on the Stage — Agora waits for it
+            verdict = should_handle(room.room_id, event.sender, self.cfg, self.others,
+                                    play=playing[1] if playing else None)
             if not verdict.handle:
                 log.info("ignored: %s (room %s)", verdict.reason, room.room_id)
                 return
@@ -1193,6 +1208,58 @@ class Agent:
     def on_room_line(self, sender: str, text: str, event_id: str, ts_ms: int) -> None:
         """v8.1 — every Agora line the allowlist lets through, as it is about to be decided on: a no-op for every agent
         but the bridge, which queues it for Lumi to hear (`agents/bridge.py`)."""
+
+    # --- v10.1: the Stage, Agora's second room ----------------------------------------------------------------------
+    @property
+    def plays_dir(self) -> Path:
+        """The run states (and, from v10.5, Hermes's plays): `state/plays/`, shared by every agent."""
+        return self.memory_file.parent / "plays"
+
+    def play_now(self):
+        """The play that runs now, `(Run, Play)`; None: no play — or no Stage at all (`STAGE_ROOM_ID` empty)."""
+        if not self.cfg.stage_room_id:
+            return None
+        try:
+            return running_play(self.plays_dir, self.plays_canon)
+        except Exception as exc:  # noqa: BLE001 — never a lost line: no play
+            log.error("play: the run state was not read (%s)", type(exc).__name__)
+            return None
+
+    def on_stage(self, event) -> None:
+        """A line of the Stage: into its own window and timeline (an own line too — it counts toward the caps), then
+        the Stage's filter; a handled line goes to the Stage's turn decision. Never a word of it in a log."""
+        now_ms = int(getattr(event, "server_timestamp", 0) or time.time() * 1000)
+        event_id = str(getattr(event, "event_id", "") or f"${now_ms}:stage:{len(self.stage.lines)}")
+        speaker = self.names.get(event.sender, event.sender)
+        self.stage.add(speaker, event.body, now_ms, event_id)
+        playing = self.play_now()
+        verdict = should_handle(self.cfg.stage_room_id, event.sender, self.cfg, self.others,
+                                play=playing[1] if playing else None)
+        if not verdict.handle:
+            log.info("ignored: %s (room %s)", verdict.reason, self.cfg.stage_room_id)
+            return
+        self.on_stage_line(event.sender, event.body, event_id, now_ms, playing)
+
+    def on_stage_line(self, sender: str, text: str, event_id: str, now_ms: int, playing) -> None:
+        """A handled Stage line, as it is about to be decided on (AGORA-289: the Stage's turn rules)."""
+        log.info("silent: the stage's turns are not here yet")
+
+    async def stage_backfill(self, from_token: str) -> None:
+        """The Stage's window survives a restart: its last text lines, never answered. A creature never joins it."""
+        if not self.cfg.stage_room_id or self.cfg.type == "creature":
+            return
+        resp = await self.client.room_messages(self.cfg.stage_room_id, start=from_token,
+                                               direction=MessageDirection.back,
+                                               limit=min(max(self.history_n, 1), BACKFILL_PAGE))
+        if isinstance(resp, RoomMessagesError):
+            log.info("stage: no backlog read (%s)", type(resp).__name__)
+            return
+        seeded = 0
+        for e in reversed(resp.chunk):
+            if isinstance(e, RoomMessageText) and not is_edit(e):
+                seeded += self.stage.add(self.names.get(e.sender, e.sender), e.body,
+                                         int(getattr(e, "server_timestamp", 0) or 0), str(getattr(e, "event_id", "")))
+        log.info("%s: the stage seeded with %d lines", self.cfg.localpart, seeded)
 
     # --- v5.6: the private chat with the owner --------------------------------------------------------------------
     def _set_private_room(self, room_id: str) -> None:

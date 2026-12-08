@@ -17,3 +17,4 @@ path = "/_matrix/client/versions"
 [agora.endpoints]                  # the env names its agents connect with
 homeserver = "HOMESERVER"
 room = "ROOM_ID"
+stage = "STAGE_ROOM_ID"            # v10.1: the Stage, Agora's second room — plays (empty: no Stage)

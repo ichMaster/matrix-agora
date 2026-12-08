@@ -25,7 +25,7 @@ def test_the_real_registry_holds_exactly_agora():
     assert (agora.kind, agora.services, agora.agents) == ("matrix-chat", ("homeserver",), ("ada", "bruno", "leon", "mia", "irma", "kira", "ustyna", "kit",
                                                                   "claude", "hermes", "lili"))  # v8.1
     assert agora.health.path == "/_matrix/client/versions" and agora.health.service == "homeserver"
-    assert agora.endpoints == {"homeserver": "HOMESERVER", "room": "ROOM_ID"}
+    assert agora.endpoints == {"homeserver": "HOMESERVER", "room": "ROOM_ID", "stage": "STAGE_ROOM_ID"}  # v10.1
     assert simulation_of(reg, "bruno").id == "agora" and simulation_of(reg, "carol") is None
 
 
@@ -35,6 +35,7 @@ def test_the_real_registry_holds_exactly_agora():
     (GOOD.replace('title = "Agora"\n', ""), "missing 'title'"),
     (GOOD.replace('service = "homeserver", port', 'service = "db", port'), "health"),
     (GOOD.replace('room = "ROOM_ID"', 'x = "ROOM_ID"'), "endpoints"),
+    (GOOD.replace('room = "ROOM_ID"', 'room = "ROOM_ID", hall = "HALL_ID"'), "unknown endpoints"),  # v10.1
     (GOOD.replace('services = ["homeserver"]', 'services = ["../etc"]'), "names"),
     (GOOD + GOOD.replace("[agora]", "[other]"), "both"),
     ("", "empty"),
@@ -42,6 +43,13 @@ def test_the_real_registry_holds_exactly_agora():
 def test_a_malformed_registry_is_refused(broken, needle):
     with pytest.raises(RegistryError, match=needle):
         parse_registry(broken)
+
+
+def test_the_stage_is_an_optional_endpoint():
+    """v10.1 — the Stage, Agora's second room: an entry may name it, and need not."""
+    assert "stage" not in parse_registry(GOOD)["agora"].endpoints
+    staged = parse_registry(GOOD.replace('room = "ROOM_ID"', 'room = "ROOM_ID", stage = "STAGE_ROOM_ID"'))
+    assert staged["agora"].endpoints["stage"] == "STAGE_ROOM_ID"
 
 
 @pytest.mark.canon

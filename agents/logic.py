@@ -150,30 +150,48 @@ class Verdict:
 
 
 def should_handle(room_id: str, sender: str, cfg: AgentConfig, others: Iterable[str] = (),
-                  private_room: str | None = None) -> Verdict:
+                  private_room: str | None = None, play=None) -> Verdict:
     """The message filter: the Agora room, never self, allowlisted senders only — the owner and the other members of
-    the roster (their user ids). v5.6: the agent's own private room too, from the owner only (`private`)."""
-    if private_room is not None and room_id == private_room and room_id != cfg.room_id:
+    the roster (their user ids). v5.6: the agent's own private room too, from the owner only (`private`).
+
+    v10.1 — the Stage (`cfg.stage_room_id`), Agora's second room, by the same allowlist; `play` is the play that runs
+    now (`plays.Play`, None: none). On the Stage an agent handles a line only while a play runs and it is in its cast
+    (`no play`, `not in the cast`); in Agora an actor of the running play ignores every line (`on stage`) — a person
+    is in one room at a time."""
+    if private_room is not None and room_id == private_room and room_id not in (cfg.room_id, cfg.stage_room_id):
         if sender == cfg.user_id:
             return Verdict(False, "own-message")
         return Verdict(True, "private") if sender == cfg.owner else Verdict(False, "sender-not-allowlisted")
-    if room_id != cfg.room_id:
+    stage = bool(cfg.stage_room_id) and room_id == cfg.stage_room_id
+    if room_id != cfg.room_id and not stage:
         return Verdict(False, "foreign-room")
     if sender == cfg.user_id:
         return Verdict(False, "own-message")
     allow = {cfg.owner} | (set(others) - {cfg.user_id})
     if sender not in allow:
         return Verdict(False, "sender-not-allowlisted")
+    in_cast = play is not None and cfg.localpart in play.actors
+    if stage:
+        if play is None:
+            return Verdict(False, "no play")
+        if not in_cast:
+            return Verdict(False, "not in the cast")
+        return Verdict(True, "stage")
+    if in_cast and cfg.stage_room_id:
+        return Verdict(False, "on stage")
     return Verdict(True, "ok")
 
 
 def should_join_invite(room_id: str, inviter: str, cfg: AgentConfig, private_room: str | None = None) -> bool:
     """Join only the owner's invites: into the Agora room, and (v5.6, `private`) into one private room besides it —
-    a first one, or the same one again."""
+    a first one, or the same one again. v10.1: into the Stage too — every member but a creature (the owner,
+    2026-10-20: the cat stays out of the theatre)."""
     if inviter != cfg.owner:
         return False
     if room_id == cfg.room_id:
         return True
+    if cfg.stage_room_id and room_id == cfg.stage_room_id:
+        return cfg.type != "creature"
     return cfg.can("private") and (private_room is None or room_id == private_room)
 
 

@@ -90,3 +90,11 @@ def test_photos_fal_needs_her_chart_for_her_age(tmp_path):
                     "[capabilities]\nprivate = true\ntelegram = true\nphotos = true\nphotos_fal = true\n")
     with pytest.raises(ConfigError, match="missing 'natal'"):
         load_config(str(toml), env={**ENV, "X_PASSWORD": "pw-x"})
+
+
+@pytest.mark.canon
+def test_the_stage_room_is_read_and_may_be_empty():
+    """v10.1 — `STAGE_ROOM_ID` through the registry's `stage` endpoint; empty or unset: no Stage."""
+    assert load_config("agents/ada.toml", env={**ENV, "STAGE_ROOM_ID": " !stage "}).stage_room_id == "!stage"
+    assert load_config("agents/ada.toml", env=ENV).stage_room_id == ""
+    assert load_config("agents/ada.toml", env={**ENV, "STAGE_ROOM_ID": ""}).stage_room_id == ""

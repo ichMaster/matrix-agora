@@ -13,6 +13,8 @@ from pathlib import Path
 
 REGISTRY_PATH = Path("simulations.toml")
 KINDS = ("matrix-chat",)
+# the env names a simulation's agents connect with: the homeserver, its room, and (v10.1) the Stage, its second room
+ENDPOINTS = ("homeserver", "room", "stage")
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
 
 
@@ -71,6 +73,8 @@ def parse_registry(text: str) -> dict[str, Simulation]:
         endpoints = raw["endpoints"]
         if not {"homeserver", "room"} <= set(endpoints) or not all(isinstance(v, str) for v in endpoints.values()):
             raise RegistryError(f"{sim_id}: endpoints need 'homeserver' and 'room' env names")
+        if set(endpoints) - set(ENDPOINTS):  # v10.1: the Stage, a second room, is the one optional endpoint
+            raise RegistryError(f"{sim_id}: unknown endpoints {sorted(set(endpoints) - set(ENDPOINTS))}")
         sims[sim_id] = Simulation(sim_id, raw["kind"], str(raw["title"]), str(raw.get("description", "")),
                                   services, agents, Health(h["service"], h["port"], h["path"]), dict(endpoints))
     if not sims:
