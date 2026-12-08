@@ -1053,6 +1053,7 @@ class Agent:
         self._gm_pending = False
         self._gm_run: str | None = None
         self._gm_last_call: int | None = None
+        self._gm_quiet = 0  # code review v10.2 #2: his calls since an actor's last line
 
     async def login(self) -> None:
         await matrix_login(self.client, self.cfg.localpart, self.cfg.password, self.cfg.state_file)
@@ -1336,7 +1337,7 @@ class Agent:
             return None
         run = start_run(play.id, now_ms)
         save_run(self.plays_dir, run)
-        self._gm_run, self._gm_last_call = run.key, None  # his opening is due (`gm_due`: `opening`)
+        self._gm_run, self._gm_last_call, self._gm_quiet = run.key, None, 0  # his opening is due (`opening`)
         names = {lp: self.roster[lp].name for lp in play.actors}
         self._spawn(self.send_line(self.cfg.stage_room_id, cast_line(play, names), event_id, answering=event_id))
         log.info("play: started %s", play.id)
@@ -1381,16 +1382,24 @@ class Agent:
             return None
         run, play = playing
         if self._gm_run != run.key:
-            self._gm_run, self._gm_last_call = run.key, self.clock()
+            self._gm_run, self._gm_last_call, self._gm_quiet = run.key, self.clock(), 0
         cast = [self.roster[lp] for lp in play.actors if lp in self.roster]
         lines = [(line.speaker, line.ts_ms, line.text) for line in self.stage.since(run.started_ms)]
+        actors = {m.name for m in cast}
+        if self._gm_last_call is not None and any(s in actors and ts > self._gm_last_call for s, ts, _ in lines):
+            self._gm_quiet = 0  # code review v10.2 #2: an actor answered since his last call
         now_ms = self.clock()
         reason = gm_due(lines, play=play, run=run, cast=cast, gm=self.me, owner_name=self.names.get(self.cfg.owner, "Ich"),
                         now_ms=now_ms, last_call_ms=self._gm_last_call, pending=self._gm_pending,
-                        actor_lines=self.play_actor_lines, every_n=self.gm_every_n, silence_s=self.gm_silence_s)
+                        actor_lines=self.play_actor_lines, every_n=self.gm_every_n, silence_s=self.gm_silence_s,
+                        quiet_calls=self._gm_quiet)
         if reason is None:
             return None
+        if reason == "stalled":  # nobody answers his calls: the play is over, no call — Agora's pause ends with it
+            await self.gm_break(run, play, why="stalled")
+            return reason
         self._gm_pending, self._gm_last_call = True, now_ms
+        self._gm_quiet += 1
         try:
             await self.gm_move(run, play, reason)
         finally:
@@ -1463,8 +1472,9 @@ class Agent:
         if moved.status != "running":
             log.info("play: %s (%d lines)", moved.status, lines)
 
-    async def gm_break(self, run, play) -> None:
-        """The breaker (v4.4's limit) during a play: a short line from code, then `stopped`."""
+    async def gm_break(self, run, play, why: str = "breaker") -> None:
+        """The breaker (v4.4's limit) during a play — or (code review v10.2 #2) a `stalled` Stage, nobody answering his
+        calls: a short line from code, then `stopped`."""
         playing = self.play_now()
         if playing is None or playing[0].key != run.key:
             return
@@ -1474,7 +1484,7 @@ class Agent:
             log.exception("play: the breaker's line failed")
         lines = self.play_lines(run, play)
         save_run(self.plays_dir, end_run(playing[0], "stopped", self.clock(), lines))
-        log.info("play: stopped %s (breaker, %d lines)", run.play, lines)
+        log.info("play: stopped %s (%s, %d lines)", run.play, why, lines)
 
     def _remember_stage_line(self, speaker: str, text: str, ts_ms: int, event_id: str) -> None:
         """v10.1 (AGORA-292) — an actor of the running play keeps each of its lines (its own too) as the play's: in its

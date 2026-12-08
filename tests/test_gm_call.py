@@ -82,7 +82,7 @@ def test_his_brief_offers_one_move_and_never_says_what_a_member_is():
     assert outs_a_persona("Ти ж бот, Соломіє.", personas, on_stage=True)                 # the rest of the list holds
     assert not outs_a_persona("Остапе, ти ж головний персонаж.", personas, on_stage=True)  # a character is the play's
     assert outs_a_persona("Остапе, ти ж головний персонаж.", personas)                    # …on the Stage alone
-    assert set(GM_WHY) == {"opening", "cap", "named", "minor", "budget", "every", "silence"}
+    assert set(GM_WHY) == {"opening", "cap", "named", "minor", "budget", "every", "silence"}                       # `stalled`: no call
 
 
 # --- the call --------------------------------------------------------------------------------------------------------
@@ -253,3 +253,28 @@ def test_a_budget_call_that_forgets_its_mark_still_moves_the_act_and_the_last_en
     run = runs(gm)["klyuch-1000.run.json"]
     assert (run.status, run.lines) == ("done", 11) and bodies(gm)[-1] == "Усі мовчать."
     assert gm.play_now() is None
+
+
+def test_a_stalled_stage_ends_the_play_after_his_quiet_calls_and_an_actors_line_resets_them(gm, caplog):
+    """Code review v10.2 #2: nobody answers his opening and two silences — the next silence is no call but the end,
+    «Вистава переривається.» and `stopped`, so a stalled play never calls him every 15 s nor holds Agora's pause."""
+    now = [1500]
+    opened(gm, now)
+    gm.responder = Script("Сутеніє.", "Тиша.", "Знову тиша.", "Ще одна.", "І ще.")
+    assert tick(gm) == "opening"
+    now[0] = 16_500
+    assert tick(gm) == "silence"
+    gm.stage.add("Ада", "Я тут.", 20_000, "$a1")                               # an actor answers: the count resets
+    now[0] = 35_000
+    assert tick(gm) == "silence"
+    now[0] = 50_000
+    assert tick(gm) == "silence"
+    now[0] = 65_000
+    assert tick(gm) == "silence" and len(gm.responder.turns) == 5                  # 3 quiet calls since Ада's line
+    now[0] = 80_000
+    with caplog.at_level(logging.INFO):
+        assert tick(gm) == "stalled"
+    assert len(gm.responder.turns) == 5 and bodies(gm)[-1] == GM_BREAK_LINE           # no call for it
+    run = runs(gm)["klyuch-1000.run.json"]
+    assert (run.status, run.ended_ms, run.lines) == ("stopped", 80_000, 1)
+    assert "play: stopped klyuch (stalled, 1 lines)" in caplog.text and gm.play_now() is None

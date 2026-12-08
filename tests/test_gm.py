@@ -28,7 +28,7 @@ from agents.plays import (
     start_run,
 )
 from agents.roster import Member
-from agents.turns import GM_REASONS, gm_due
+from agents.turns import GM_QUIET_MAX, GM_REASONS, gm_due
 from tests.test_play_memory import NoteLLM
 from tests.test_plays import PLAY
 from tests.test_stage_room import make_agent
@@ -179,11 +179,12 @@ CAST = [ADA, BRUNO, LILI]
 RUN = start_run("klyuch", 0)  # act 1: «Пропажа», 3–5
 
 
-def due(lines, *, run=RUN, now_ms=None, last_call_ms=1, pending=False, actor_lines=120, every_n=4, silence_s=15):
+def due(lines, *, run=RUN, now_ms=None, last_call_ms=1, pending=False, actor_lines=120, every_n=4, silence_s=15,
+        quiet_calls=0):
     now = now_ms if now_ms is not None else (lines[-1][1] if lines else 0) + 1
     return gm_due(lines, play=PLAY_, run=run, cast=CAST, gm=CLAUDE, owner_name="Ich", now_ms=now,
                   last_call_ms=last_call_ms, pending=pending, actor_lines=actor_lines, every_n=every_n,
-                  silence_s=silence_s)
+                  silence_s=silence_s, quiet_calls=quiet_calls)
 
 
 FIVE = [("Ада", 10, "Раз."), ("Бруно", 20, "Два."), ("Лілі", 30, "Три."), ("Ада", 40, "Чотири."),
@@ -199,7 +200,7 @@ def test_each_trigger_on_its_own_input():
     assert due([("Ада", 10, "Раз."), ("Бруно", 20, "Два.")], every_n=2) == "every"
     assert due([("Ада", 10, "Раз.")], now_ms=15_010) == "silence"
     assert due([("Ада", 10, "Раз.")], now_ms=15_009) is None
-    assert set(GM_REASONS) == {"opening", "cap", "named", "minor", "budget", "every", "silence"}
+    assert set(GM_REASONS) == {"opening", "cap", "named", "minor", "budget", "every", "silence", "stalled"}
 
 
 def test_the_triggers_go_in_their_order():
@@ -265,3 +266,14 @@ def test_no_act_past_the_plays_last_and_the_cap_ends_it_as_before():
     assert (capped.status, capped.act, capped.lines) == ("done", 2, 360)
     over = end_run(RUN, "stopped", 400, 3)
     assert settle_run(over, [("act", 2)], "budget", PLAY_, 500) == over              # a run over takes nothing
+
+
+# --- code review v10.2 #2: a stalled Stage ends, never a call every 15 s ---------------------------------------------
+def test_a_silent_stage_after_his_quiet_calls_is_stalled_and_anything_else_still_calls_him():
+    one = [("Ада", 10, "Раз.")]
+    assert GM_QUIET_MAX == 3
+    assert due(one, now_ms=15_010, quiet_calls=GM_QUIET_MAX - 1) == "silence"
+    assert due(one, now_ms=15_010, quiet_calls=GM_QUIET_MAX) == "stalled"
+    assert due(one, now_ms=15_009, quiet_calls=GM_QUIET_MAX) is None                  # not silent yet: nothing
+    assert due([("Ich", 10, "Клоде, ти тут?")], now_ms=15_010, quiet_calls=9) == "named"  # the owner: answered
+    assert due(FIVE, every_n=9, quiet_calls=9) == "budget"

@@ -351,7 +351,9 @@ def off_stage(roster: Mapping[str, Member], cast: Iterable[str]) -> dict[str, Me
 
 
 # --- v10.2: the game master's turn ---------------------------------------------------------------------------------
-GM_REASONS = ("opening", "cap", "named", "minor", "budget", "every", "silence")
+GM_REASONS = ("opening", "cap", "named", "minor", "budget", "every", "silence",
+              "stalled")  # code review v10.2 #2: no call — the play is over, `stopped`
+GM_QUIET_MAX = 3  # his calls with no actor line since, before a silent Stage is a stalled play
 
 
 def names_actor(text: str, cast: list[Member], play: Play) -> bool:
@@ -374,6 +376,7 @@ def gm_due(
     actor_lines: int,
     every_n: int,
     silence_s: float,
+    quiet_calls: int = 0,
 ) -> str | None:
     """v10.2 — why the game master is called now, or None. `lines` are the Stage's `(speaker, ts_ms, text)` since the
     run's start; `last_call_ms` is when his last call of this run began (None: none yet). Never while his reply is on
@@ -381,7 +384,8 @@ def gm_due(
     owner's last line names him), `minor` (an actor's last line names a minor character and no actor), `budget` (the
     current act's line budget `high` is spent), `every` (`every_n` actor lines without him), `silence` (`silence_s`
     of silence since the Stage's last line and his last call). A line triggers him once: only a line newer than his
-    last call counts."""
+    last call counts. Code review v10.2 #2: `quiet_calls` are his calls since the last actor line — where `silence`
+    would call him a `GM_QUIET_MAX`th time more, the play is `stalled` (nobody answers: it ends, no call)."""
     if pending:
         return None
     if last_call_ms is None:
@@ -408,7 +412,7 @@ def gm_due(
         return "every"
     last = max([ln[1] for ln in lines] + [last_call_ms])
     if now_ms - last >= silence_s * 1000:
-        return "silence"
+        return "stalled" if quiet_calls >= GM_QUIET_MAX else "silence"
     return None
 
 
