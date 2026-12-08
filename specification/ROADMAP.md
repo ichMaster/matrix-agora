@@ -105,7 +105,7 @@ deferred backlog items in the code-review docs, new simulations) needs new phase
 | v8.3 | Лілі speaks when she wants | ✅ completed | `v8.3.0` (2026-11-16) |
 | v9.1 | When it was: a time on every memory and every plan (Кіра and Устина) | ✅ completed | `v9.1.0` (2026-11-18) |
 | v9.2 | Her checklist: what she plans herself, and what is done (Кіра and Устина) | ✅ completed | `v9.2.0` (2026-11-19) |
-| v10.1 | The Stage: a second room and its eight actors | 🔄 in progress — built (AGORA-287…293), awaiting the owner's test | — |
+| v10.1 | The Stage: a second room and its eight actors | ✅ completed | `v10.1.0` (2026-12-08) |
 | v10.2 | Claude the game master: a play from «Завіса!» to «КІНЕЦЬ» | ⏳ planned | — |
 | v10.3 | The recording of a play | ⏳ planned | — |
 | v10.4 | The first play: written in advance and agreed by the owner | ⏳ planned | — |
@@ -4811,7 +4811,7 @@ one stays, and code counts a slip.
 
 ## v10 — Theatre: plays on the Stage
 
-**Status:** 🔄 in progress — v10.1 built, awaiting the owner's test.
+**Status:** 🔄 in progress — v10.1 released (`v10.1.0`, 2026-12-08).
 
 The owner, 2026-10-25: the radio theatre is v7 (v9 since 2026-10-26: Лілі v6, Applications v7, Кіра's inner life v8, the Theatre v9; from 2026-11-05 Кіра's inner life v6, Лілі v7, Applications v8; v8 later that day, once Кіра's inner life moved to the end: Лілі v6, Applications v7, the Theatre v8, Кіра's inner life v9; v9 again on 2026-11-07, after a second companion became v6; v10 on 2026-11-10, after every agent moved to Claude as v7; v11 on 2026-11-17, after the companions' inner life moved to v9; v12 on 2026-11-18, after time and her plans became v9; v10 on 2026-12-08, before the companions' inner life and Applications, the owner: «перенеси версію 12 перед 10»). The members of Agora perform audio plays together in a second room,
 the Stage, and Hermes records each play into one file. The design is in the draft
@@ -4844,7 +4844,7 @@ Depends on: v5.4 (the Agora recording), v8.2 (Лілі ranked) and v9.
 
 ### v10.1 — The Stage: a second room and its eight actors
 
-**Status:** 🔄 in progress — built (AGORA-287…293); to be deployed for the owner's live test, then reviewed and released as `v10.1.0`.
+**Status:** ✅ completed — released `v10.1.0` on 2026-12-08 (AGORA-287…294). Deployed first for the owner's live test as `sha-493f7ed` — the Stage created by him (`STAGE_ROOM_ID`), ten members invited, Кіт not; he confirmed «запросив усіх, ніхто не відповів, агора працює»; then reviewed (2 MEDIUM, 2 LOW fixed; 1 MEDIUM, 2 LOW carried into v10.2), released and deployed. No play runs before v10.2.
 
 **Goal:** Agora gets a second room, the Stage, and its eight actors: Ада, Бруно, Леон, Мія, Ірма, Кіра, Устина and
 Лілі. During a play they follow the Stage's rules, and afterwards they remember the play, as a play. The game master
@@ -4938,6 +4938,11 @@ Design: radio-theatre.md §Claude the game master.
 - **The test play:** a short play (3 acts, a few lines for each actor), written by Claude Code into
   `agents/canon/plays/`, for the owner's live check.
 - **ARCHITECTURE:** §Turn-taking (`gm`), §Contracts (`run.json`, the hidden lines, the settings).
+- **Carried from the v10.1 code review** ([v10.1-code-review.md](implementation/v10.1-code-review.md) #3, #6, #7):
+  - while a play of part of the members runs, Agora's R1 and fallback should rank only the members not on the Stage,
+    decided with how the cast is chosen;
+  - a run's identity, so the same play performed twice is remembered twice;
+  - Лілі's catch-up on the Stage's lines she missed across a restart.
 
 **DoD:**
 - (Manual, owner) «Завіса!» in the Stage starts the test play. Claude names the cast and narrates, the eight actors
