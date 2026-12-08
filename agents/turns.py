@@ -14,7 +14,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 
 from agents.config import AgentConfig
-from agents.plays import Play, Run, play_cap, stage_names
+from agents.plays import CAST_PREFIX, Play, Run, play_cap, stage_names
 from agents.roster import Member, speakers
 
 PASS_RE = re.compile(r"^\W*PASS\W*$")
@@ -278,14 +278,14 @@ def stage_lines(timeline: list[Entry], member: Member) -> int:
 def stage_order(event_id: str, sender_id: str, text: str, cast: list[Member], play: Play) -> tuple[list[str], set[str]]:
     """R2 on the Stage: the cast but the sender in the order the turn goes — the actors whose characters the line names
     first, else those it names by their own names, each group by `rank`; then the rest by `rank`. With the localparts
-    the line named. A line that names no actor but a minor character (`## Епізодичні`) has no order: the game master
-    plays it (v10.2)."""
+    the line named. An actor's line that names no actor but a minor character (`## Епізодичні`) has no order: the game
+    master plays it (v10.2) — his own narration naming one still passes the word."""
     names = stage_names(play)
     others = [m for m in cast if m.user_id != sender_id]
     by_role = [m for m in others if _names_any(text, names.get(m.localpart, ()))]
     by_own = [m for m in others if mentions(text, m.name_forms, m.user_id)]
     first = by_role or by_own
-    if not first and _names_any(text, play.minors):
+    if not first and len(others) < len(cast) and _names_any(text, play.minors):
         return [], set()
     called = {m.localpart for m in first}
     return rank(event_id, first) + rank(event_id, [m for m in others if m.localpart not in called]), called
@@ -322,6 +322,8 @@ def decide_stage_reply(
         return ReplyDecision(False, reason="audience")
     if sender == me.user_id:
         return ReplyDecision(False, reason="own-message")
+    if text.startswith(CAST_PREFIX) and any(m.user_id == sender and m.can("gm") for m in roster.values()):
+        return ReplyDecision(False, reason="cast-line")  # v10.2: the opening names the cast — it chooses no actor
     if sum(stage_lines(stage_timeline, m) for m in cast) >= play_cap(play, actor_lines):
         return ReplyDecision(False, reason="play-cap")
     order, called = stage_order(event_id, sender, text, cast, play)

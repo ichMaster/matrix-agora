@@ -79,6 +79,19 @@ def test_a_minor_characters_name_chooses_no_actor():
     assert chosen(BRUNO.user_id, "Листоноша приніс лист, Соломіє.") == ["ada"]  # a named actor still answers
 
 
+def test_the_game_masters_cast_line_chooses_no_actor_and_his_narration_passes_the_word():
+    """v10.2 (AGORA-296): the opening's cast line names every character — it chooses nobody; his narration that names
+    a minor character alone still passes the word by rank (the minor rule holds for an actor's line alone)."""
+    cast = "Дійові особи і виконавці: Соломія — Ада; Остап — Бруно; Віра — Лілі."
+    assert chosen(CLAUDE.user_id, cast) == []
+    assert {decide(lp, CLAUDE.user_id, cast).reason for lp in CAST} == {"cast-line"}
+    assert decide("ada", BRUNO.user_id, cast).reason != "cast-line"            # an actor's quote of it is a line
+    narration = "Листоноша стукає у двері."
+    assert len(chosen(CLAUDE.user_id, narration)) == 1                          # the word passes, to one actor
+    assert chosen(CLAUDE.user_id, "Листоноша стукає. Остапе, відчини.") == ["bruno"]
+    assert chosen(BRUNO.user_id, narration) == []                               # an actor's: his to play
+
+
 def test_there_is_no_wave_limit_on_the_stage():
     wave = said(ADA.name, 40) + said(BRUNO.name, 40, start=100) + said(LILI.name, 40, start=200)
     assert chosen(BRUNO.user_id, "Соломіє?", timeline=wave) == ["ada"]

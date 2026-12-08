@@ -281,12 +281,20 @@ from agents.plays import (
     CANON_PLAYS,
     PLAY_SUMMARY_WORDS,
     STAGE_MARK,
+    cast_line,
+    check_play,
+    end_run,
     finished_runs,
+    is_start,
+    is_stop,
+    latest_approved,
     load_play,
     play_journal_line,
     play_summary_request,
     running_play,
+    save_run,
     stage_label,
+    start_run,
 )
 from agents.private import (
     CHECKLIST_RULE,
@@ -1271,7 +1279,63 @@ class Agent:
         if not verdict.handle:
             log.info("ignored: %s (room %s)", verdict.reason, self.cfg.stage_room_id)
             return
+        if verdict.reason == "gm":  # v10.2: the game master's own path — R1 and R2 never choose him
+            self.gm_line(event.sender, event.body, event_id, now_ms, playing)
+            return
         self.on_stage_line(event.sender, event.body, event_id, now_ms, playing)
+
+    # --- v10.2: the game master (`gm`) ------------------------------------------------------------------------------
+    def gm_line(self, sender: str, text: str, event_id: str, now_ms: int, playing) -> None:
+        """A Stage line the game master hears. Outside a play only the owner's start words act — the latest approved
+        play opens —, anything else is `ignored: no play`; during one the owner's «Стоп» ends it (`stopped`) and a
+        start is `play: already running`. Never a word of a line in a log."""
+        owner = sender == self.cfg.owner
+        if playing is None:
+            if owner and is_start(text):
+                self.open_play(event_id, now_ms)
+            else:
+                log.info("ignored: no play (room %s)", self.cfg.stage_room_id)
+            return
+        if owner and is_stop(text):
+            self.stop_play(*playing, now_ms)
+        elif owner and is_start(text):
+            log.info("play: already running")
+
+    def open_play(self, event_id: str, now_ms: int):
+        """«Завіса!»: the latest approved play, if it fits — `check_play` with `PLAY_ACTOR_LINES` and every actor a
+        member who plays on the Stage —, opens: its run state `running` from the owner's line, written by this process
+        alone before the cast line goes out (so every actor hears that line as the play's), then the cast line, in
+        voice as every Stage line. The run, or None: nothing opened."""
+        play = latest_approved(self.plays_canon, self.plays_dir)
+        if play is None:
+            log.info("play: none approved")
+            return None
+        problems = check_play(play, self.play_actor_lines)
+        problems += [lp for lp in play.actors if lp not in self.roster  # a member who plays on the Stage
+                     or self.roster[lp].type in ("creature", "herald") or self.roster[lp].can("gm")]
+        if problems:
+            log.warning("play: %s not fit (%d problems)", play.id, len(problems))  # the count alone: the play is private
+            return None
+        if self.play_now() is not None:  # no await since the caller's check: a second start sees this run
+            log.info("play: already running")
+            return None
+        run = start_run(play.id, now_ms)
+        save_run(self.plays_dir, run)
+        names = {lp: self.roster[lp].name for lp in play.actors}
+        self._spawn(self.send_line(self.cfg.stage_room_id, cast_line(play, names), event_id, answering=event_id))
+        log.info("play: started %s", play.id)
+        return run
+
+    def play_lines(self, run, play) -> int:
+        """The actors' lines of a run so far — what its cap counts."""
+        actors = {self.roster[lp].name for lp in play.actors if lp in self.roster}
+        return sum(1 for line in self.stage.since(run.started_ms) if line.speaker in actors)
+
+    def stop_play(self, run, play, now_ms: int) -> None:
+        """The owner's «Стоп»: the run ends `stopped` — every actor's next decision sees no play."""
+        lines = self.play_lines(run, play)
+        save_run(self.plays_dir, end_run(run, "stopped", now_ms, lines))
+        log.info("play: stopped %s (%d lines)", run.play, lines)
 
     def _remember_stage_line(self, speaker: str, text: str, ts_ms: int, event_id: str) -> None:
         """v10.1 (AGORA-292) — an actor of the running play keeps each of its lines (its own too) as the play's: in its

@@ -158,7 +158,8 @@ def should_handle(room_id: str, sender: str, cfg: AgentConfig, others: Iterable[
     v10.1 — the Stage (`cfg.stage_room_id`), Agora's second room, by the same allowlist; `play` is the play that runs
     now (`plays.Play`, None: none). On the Stage an agent handles a line only while a play runs and it is in its cast
     (`no play`, `not in the cast`); in Agora an actor of the running play ignores every line (`on stage`) — a person
-    is in one room at a time."""
+    is in one room at a time. v10.2 — the game master (`gm`) handles every allowlisted line of the Stage, play or not
+    (`gm`): he opens a play there and runs it."""
     if private_room is not None and room_id == private_room and room_id not in (cfg.room_id, cfg.stage_room_id):
         if sender == cfg.user_id:
             return Verdict(False, "own-message")
@@ -173,6 +174,8 @@ def should_handle(room_id: str, sender: str, cfg: AgentConfig, others: Iterable[
         return Verdict(False, "sender-not-allowlisted")
     in_cast = play is not None and cfg.localpart in play.actors
     if stage:
+        if cfg.can("gm"):
+            return Verdict(True, "gm")
         if play is None:
             return Verdict(False, "no play")
         if not in_cast:

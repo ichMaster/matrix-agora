@@ -224,7 +224,7 @@ services:
       # the room and the turn settings every agent computes from — interpolated from the shared .env, so Claude can
       # never drift from the others (v4.4 review #5); only these names, never a secret of the shared file
       ROOM_ID: ${ROOM_ID:-}
-      STAGE_ROOM_ID: ${STAGE_ROOM_ID:-}            # v10.1: the Stage — he is invited, silent there until v10.2
+      STAGE_ROOM_ID: ${STAGE_ROOM_ID:-}            # v10.1: the Stage; v10.2: he runs its plays (`gm`)
       OWNER: ${OWNER:-}
       TIMEZONE: ${TIMEZONE:-Europe/Kyiv}
       HISTORY_N: ${HISTORY_N:-40}
@@ -242,6 +242,9 @@ services:
       CLAUDE_NEWS_IDLE_S: ${CLAUDE_NEWS_IDLE_S:-300}    # …once the room has been quiet this long…
       CLAUDE_NEWS_PER_DAY: ${CLAUDE_NEWS_PER_DAY:-24}   # …at most so many a day…
       CLAUDE_NEWS_HOURS: ${CLAUDE_NEWS_HOURS:-09-01}    # …in these local hours
+      PLAY_ACTOR_LINES: ${PLAY_ACTOR_LINES:-120}   # v10.2: the play's cap, as every actor counts it…
+      PLAY_GM_SILENCE_S: ${PLAY_GM_SILENCE_S:-15}  # …the Stage's silence before the game master is called…
+      PLAY_GM_EVERY_N: ${PLAY_GM_EVERY_N:-4}       # …and the actor lines without him before he is
       CLAUDE_VOICE_ID: ${CLAUDE_VOICE_ID:-}        # v5.3: his voice and the speakers' share and budget
       VOICE_REPLY_P: ${VOICE_REPLY_P:-1.0}
       VOICE_MONTHLY_CHARS: ${VOICE_MONTHLY_CHARS:-200000}
@@ -251,6 +254,7 @@ services:
     volumes:
       - ../state:/app/state
       - ../claude-workspace:/workspace           # v4.5: his own folder — the only place his tools may read or write
+      - ../canon/plays:/app/agents/canon/plays:ro  # v10.2: the plays written in advance — never the rest of the canon
     stop_grace_period: 30s
 
   hermes:
@@ -304,6 +308,7 @@ services:
     user: "1000:1000"                            # the host user: the bind-mounted state/ stays theirs
     volumes:
       - ../state:/app/state
+      - ../canon/plays:/app/agents/canon/plays:ro  # v10.2: the plays alone — a play of hers is in her cast there
     stop_grace_period: 30s                       # SIGTERM → the last flush of what she heard, then SIGKILL
 
   usage-report:

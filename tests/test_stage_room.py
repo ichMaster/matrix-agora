@@ -51,6 +51,18 @@ def test_agora_waits_for_an_actor_of_the_running_play_and_goes_on_for_the_rest()
     assert h("!room", OWNER, CFG, OTHERS) == (True, "ok")
 
 
+def test_the_game_master_hears_every_allowlisted_line_of_the_stage_play_or_not():
+    """v10.2 (AGORA-296): `gm` — he opens a play there and runs it; Agora is his as ever."""
+    gm = replace(CFG, name="Клод", user_id="@claude:agora.lan", type="assistant",
+                 capabilities=frozenset({"news", "voice", "gm"}))
+    assert h("!stage", OWNER, gm, OTHERS) == (True, "gm")
+    assert h("!stage", "@bruno:agora.lan", gm, OTHERS, play=CAST) == (True, "gm")
+    assert h("!stage", "@claude:agora.lan", gm, OTHERS, play=CAST)[1] == "own-message"
+    assert h("!stage", "@eve:agora.lan", gm, OTHERS)[1] == "sender-not-allowlisted"
+    assert h("!room", OWNER, gm, OTHERS, play=CAST) == (True, "ok")
+    assert h("!stage", OWNER, replace(gm, stage_room_id=""), OTHERS)[1] == "foreign-room"
+
+
 def test_with_no_stage_configured_the_stage_is_a_foreign_room():
     plain = replace(CFG, stage_room_id="")
     assert h("!stage", OWNER, plain, OTHERS, play=CAST)[1] == "foreign-room"

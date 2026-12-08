@@ -66,6 +66,15 @@ def test_server_env_example_carries_every_agent_variable():
 
 
 CANON_MOUNT = "../canon:/app/agents/canon:ro"  # v5.9.1: the private canon, from the host, read-only
+PLAYS_MOUNT = "../canon/plays:/app/agents/canon/plays:ro"  # v10.2: the plays written in advance alone
+
+
+def test_the_plays_alone_reach_claude_and_lili_and_the_host_holds_their_folder():
+    """v10.2 (AGORA-296): the game master reads every play, and Лілі finds herself in a play's cast — the plays
+    folder alone, read-only, never the rest of the canon; deploy.sh makes it before `up`, so docker never makes it."""
+    assert sorted(n for n, s in SERVICES.items() if PLAYS_MOUNT in s.get("volumes", [])) == ["claude", "lili"]
+    assert all(CANON_MOUNT not in SERVICES[n].get("volumes", []) for n in ("claude", "lili"))
+    assert "~/matrix-agora/canon ~/matrix-agora/canon/plays" in (ROOT / "server" / "deploy.sh").read_text()
 
 
 def test_the_private_canon_is_mounted_never_committed_never_baked():
@@ -249,7 +258,8 @@ def test_claude_runs_his_own_image_with_his_own_env_file_only():
     assert svc["env_file"] == [{"path": "claude.env", "required": False}, {"path": "voice.env", "required": False}]  # never the shared .env
     assert svc["environment"]["CLAUDE_CONFIG_DIR"] == svc["environment"]["HOME"] == "/tmp/claude"
     assert svc["tmpfs"] == ["/tmp/claude:uid=1000,gid=1000,mode=0700,size=64m"]     # bounded; nothing survives
-    assert svc["volumes"] == ["../state:/app/state", "../claude-workspace:/workspace"]  # v4.5: his own folder
+    assert svc["volumes"] == ["../state:/app/state", "../claude-workspace:/workspace",  # v4.5: his own folder
+                              PLAYS_MOUNT]                                         # v10.2: the plays alone
     assert svc["environment"]["CLAUDE_WORKSPACE"] == "/workspace"
     assert "~/matrix-agora/claude-workspace" in (ROOT / "server" / "deploy.sh").read_text()
 
@@ -294,7 +304,7 @@ def test_claude_takes_the_room_and_the_turn_settings_from_the_shared_file():
     for key in ("ROOM_ID", "STAGE_ROOM_ID", "OWNER", "TIMEZONE", "HISTORY_N", "REPLY_MAX_TOKENS", "MAX_BOT_TURNS", "OWNER_REPLIERS",
                 "FALLBACK_S", "BOT_REPLY_P", "REPLY_DELAY_S", "BOT_WINDOW_S", "CAT_REACT_P", "CAT_PURR_P",
                 "CLAUDE_HISTORY_N", "CLAUDE_NEWS_EVERY_S", "CLAUDE_NEWS_IDLE_S", "CLAUDE_NEWS_PER_DAY",
-                "CLAUDE_NEWS_HOURS"):
+                "CLAUDE_NEWS_HOURS", "PLAY_ACTOR_LINES", "PLAY_GM_SILENCE_S", "PLAY_GM_EVERY_N"):  # v10.2
         assert str(env[key]).startswith("${" + key + ":-"), key
     assert env_keys(ROOT / "server" / "claude.env.example") == {"CLAUDE_PASSWORD", "CLAUDE_CODE_OAUTH_TOKEN",
                                                                   "CLAUDE_MODEL", "CLAUDE_CODE_MAX_OUTPUT_TOKENS",
@@ -563,7 +573,7 @@ def test_lili_runs_the_shared_image_with_the_shared_file_and_her_own_and_nothing
     assert svc["image"] == IMAGE and svc["command"] == ["agents/lili.toml"] and svc["init"] is True
     assert svc["env_file"] == [{"path": ".env", "required": False}, {"path": "lili.env", "required": False}]
     assert svc["environment"]["HOMESERVER"] == "http://homeserver:8008" and svc["user"] == "1000:1000"
-    assert svc["volumes"] == ["../state:/app/state"]          # no canon: her mind is Lumi's
+    assert svc["volumes"] == ["../state:/app/state", PLAYS_MOUNT]  # no canon: her mind is Lumi's; v10.2: the plays
     assert svc["stop_grace_period"] == "30s" and "ports" not in svc and "tmpfs" not in svc
 
 
