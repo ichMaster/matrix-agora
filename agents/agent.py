@@ -633,6 +633,10 @@ class Agent:
         self.bot_reply_p = float(os.environ.get("BOT_REPLY_P", "0.5"))
         self.reply_delay_s = float(os.environ.get("REPLY_DELAY_S", "4"))
         self.bot_window_ms = int(float(os.environ.get("BOT_WINDOW_S", "600")) * 1000)
+        # v10.1 (the owner, 2026-12-08: «120 реплік на кожного актора») — on the Stage: each actor's cap of lines in a
+        # play (the play's cap is that times its actors), and an actor's roll on an unnamed line there
+        self.play_actor_lines = int(os.environ.get("PLAY_ACTOR_LINES", "120"))
+        self.play_reply_p = float(os.environ.get("PLAY_REPLY_P", "0.8"))
         # v4.3 — the cat's initiative: after this much silence, at most so many a day, only in these local hours.
         # Only an agent with `nudge` reads them, so a typo never takes the whole room down (review #7).
         self.nudge_idle_ms, self.nudges_per_day, self.nudge_hours = 0, 0, (0, 0)

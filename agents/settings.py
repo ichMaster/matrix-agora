@@ -73,6 +73,11 @@ SCHEMA: tuple[Setting, ...] = (
     _s("REPLY_DELAY_S", "float", "4", "turns", "shared", CHAT, "Найбільша пауза перед реплікою", "s", 1, 60),
     _s("CAT_REACT_P", "float", "0.3", "turns", "shared", CHAT, "Як часто Кіт реагує без звертання", "", 0, 1),
     _s("CAT_PURR_P", "float", "0.8", "turns", "shared", CHAT, "Яка частка реакцій Кота — муркотіння", "", 0, 1),
+    # v10.1 — the Stage: each actor's cap of lines in a play (the play's: that × its actors), an actor's roll there
+    _s("PLAY_ACTOR_LINES", "int", "120", "turns", "shared", CHAT, "Скільки реплік у кожного актора у виставі", "lines",
+       1, 500),
+    _s("PLAY_REPLY_P", "float", "0.8", "turns", "shared", CHAT, "Імовірність репліки актора на Сцені без звертання", "",
+       0, 1),
     # the personas' moves in the talk
     _s("PERSONA_ASK_P", "float", "0.25", "moves", "type:persona", CHAT, "Хід «запитати когось на ім'я»", "", 0, 1),
     _s("PERSONA_DISAGREE_P", "float", "0.15", "moves", "type:persona", CHAT, "Хід «заперечити»", "", 0, 1),
