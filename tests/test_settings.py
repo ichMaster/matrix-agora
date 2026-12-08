@@ -84,6 +84,7 @@ PEOPLE = {"ada", "bruno", "leon", "mia", "irma", "kira", "ustyna"}  # v5.5: the 
     ("PERSONA_ASK_P", PEOPLE), ("MEMORY_DAYS", PEOPLE), ("CAT_NUDGE_IDLE_S", {"kit"}),
     ("CLAUDE_TIMEOUT_S", {"claude"}), ("CLAUDE_NEWS_EVERY_S", {"claude"}), ("GEMINI_MODEL", {*PEOPLE, "kit"}),
     ("LILI_INITIATIVE_IDLE_S", {"lili"}), ("LILI_INITIATIVE_HOURS", {"lili"}), ("LILI_INITIATIVE_PER_DAY", {"lili"}),
+    ("PLAY_GM_SILENCE_S", {"claude"}), ("PLAY_GM_EVERY_N", {"claude"}),  # v10.2: the game master's alone
 ])
 def test_a_setting_concerns_exactly_the_agents_it_changes(name, who):
     assert {k for k, m in ROOM.items() if concerns(BY_NAME[name], m)} == who
@@ -321,3 +322,19 @@ def test_her_own_lines_rules_are_the_rooms_settings_in_their_own_group():
     assert validate("LILI_INITIATIVE_IDLE_S", "599")[0] is None and validate("LILI_INITIATIVE_PER_DAY", "0")[0] == "0"
     off = ROOM["lili"].__class__(**{**ROOM["lili"].__dict__, "capabilities": frozenset()})
     assert not any(concerns(BY_NAME[n], off) for n in names) and concerns(BY_NAME["MAX_BOT_TURNS"], off)
+
+
+def test_the_game_masters_settings_are_the_rooms_and_both_examples_carry_them():
+    """v10.2 (AGORA-295): the silence before he is called and the actor lines between his words — Agora's settings,
+    read only by the member with `gm`, at their defaults in both shared examples."""
+    names = ("PLAY_GM_SILENCE_S", "PLAY_GM_EVERY_N")
+    assert [(BY_NAME[n].service, BY_NAME[n].scope, BY_NAME[n].default) for n in names] == [
+        ("matrix-chat", "cap:gm", "15"), ("matrix-chat", "cap:gm", "4")]
+    assert [validate("PLAY_GM_SILENCE_S", v)[0] is not None for v in ("3", "300", "2", "301")] == [True, True, False,
+                                                                                                   False]
+    assert [validate("PLAY_GM_EVERY_N", v)[0] is not None for v in ("1", "20", "0", "21")] == [True, True, False,
+                                                                                               False]
+    for example in (".env.example", "server/.env.example"):
+        values = dict(line.split("=", 1) for line in Path(example).read_text(encoding="utf-8").splitlines()
+                      if "=" in line and not line.startswith("#"))
+        assert {n: values.get(n) for n in names} == {n: BY_NAME[n].default for n in names}, example

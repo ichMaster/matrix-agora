@@ -97,6 +97,11 @@ SCHEMA: tuple[Setting, ...] = (
     _s("CLAUDE_NEWS_IDLE_S", "int", "300", "claude", "cap:news", CHAT, "Тиша перед новиною", "s", 0, 86400),
     _s("CLAUDE_NEWS_PER_DAY", "int", "24", "claude", "cap:news", CHAT, "Найбільше новин на день", "", 0, 200),
     _s("CLAUDE_NEWS_HOURS", "hours", "09-01", "claude", "cap:news", CHAT, "Години новин (HH-HH)"),
+    # v10.2 — the game master on the Stage: read only by the member with `gm` (Claude)
+    _s("PLAY_GM_SILENCE_S", "int", "15", "claude", "cap:gm", CHAT, "Тиша на Сцені, після якої Клод веде виставу далі",
+       "s", 3, 300),
+    _s("PLAY_GM_EVERY_N", "int", "4", "claude", "cap:gm", CHAT, "Скільки реплік акторів поспіль до слова Клода у виставі",
+       "lines", 1, 20),
     # Hermes, the herald (v5.1): his digests of the room — read only by the member with `digest`
     _s("HERMES_DIGEST_EVERY_S", "int", "14400", "hermes", "cap:digest", CHAT, "Як часто Гермес приносить підсумок",
        "s", 3600, 86400),

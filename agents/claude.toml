@@ -9,6 +9,9 @@ name_forms = ["клод", "клода", "клоду", "клодові", "кло�
 mode = "ranked"          # v4.5: R1 and R2 may choose him — unasked, he speaks as the philosopher
 weight = 0.4             # the owner, 2026-10-13: Ada and Bruno talk more (~17 % of first places, was 1.0)
 
+[capabilities]
+gm = true                # v10.2: the game master on the Stage — he opens, narrates, steers and ends a play
+
 [panel]                  # shown by the panel only — never part of a prompt
 name = "Claude"
 role = "assistant · Opus · Max subscription"

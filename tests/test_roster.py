@@ -58,7 +58,8 @@ def test_the_real_roster_holds_ada_and_bruno_as_ranked_personas():
                                                                               "talk", "photos_fal",
                                                                               "initiative",  # v8.3: a bridge's
                                                                               "stamps",  # v9.1: a person's TOML
-                                                                              "checklist"}  # v9.2: a person's TOML
+                                                                              "checklist",  # v9.2: a person's TOML
+                                                                              "gm"}  # v10.2: the assistant's
     assert ada.panel["name"] == "Ada"
 
 
@@ -414,7 +415,8 @@ def test_claude_is_a_ranked_assistant_who_only_brings_news():
     claude = load_member(Path("agents/claude.toml"))
     assert (claude.type, claude.engine, claude.mode, claude.name) == ("assistant", "claude-sdk", "ranked", "Клод")
     assert claude.weight == 0.4  # the owner, 2026-10-13: lower, so Ada and Bruno talk more
-    assert claude.capabilities == TYPES["assistant"] == frozenset({"news", "voice"})  # v4.5 news; v5.3 his voice
+    assert TYPES["assistant"] == frozenset({"news", "voice"})  # v4.5 news; v5.3 his voice
+    assert claude.capabilities == TYPES["assistant"] | {"gm"}  # v10.2: the game master, switched on in his TOML
     assert all(mentions(t, claude.name_forms, claude.user_id) for t in ("Клоде, як ти?", "спитай Клода", "claude?"))
     assert claude.panel == {"name": "Claude", "role": "assistant · Opus · Max subscription", "pronoun": "it"}
 
@@ -427,6 +429,22 @@ def test_news_belongs_to_the_assistant_and_one_member_per_initiative(tmp_path):
     roster = load_roster("agora")
     assert [n for n, m in roster.items() if m.can("news")] == ["claude"]
     assert [n for n, m in roster.items() if m.can("nudge")] == ["kit"]
+
+
+@pytest.mark.parametrize("kind", ["persona", "creature", "herald"])
+def test_the_game_master_is_an_assistants_alone_and_one_a_room(kind, tmp_path):
+    """v10.2 (AGORA-295): `gm` — how Claude takes the word on the Stage — is the assistant type's alone, never its
+    default, and one member a room holds it (SINGLES): his process alone writes a run."""
+    data = {"name": "X", "user_id": "@x:agora.lan", "type": kind, "capabilities": {"gm": True}}
+    with pytest.raises(RosterError, match="'gm' belongs to the assistant type only"):
+        parse_member("x", data)
+    assert "gm" not in TYPES["assistant"] and "gm" in CAPABILITIES
+    assert [n for n, m in load_roster("agora").items() if m.can("gm")] == ["claude"]
+    gm = 'type = "assistant"\nengine = "claude-sdk"\n[capabilities]\ngm = true\nnews = false\n'
+    reg, agents = write_roster(tmp_path, 'name = "Кіт"\nuser_id = "@kit:agora.lan"\n' + gm)
+    (agents / "bruno.toml").write_text('name = "Бруно"\nuser_id = "@bruno:agora.lan"\n' + gm)
+    with pytest.raises(RosterError, match="only one member may run the plays with 'gm'"):
+        load_roster("sim", reg, agents)
 
 
 # --- v5.1: the herald (Hermes) — a member with no turns -------------------------------------------------------------

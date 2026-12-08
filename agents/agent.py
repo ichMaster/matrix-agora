@@ -651,6 +651,12 @@ class Agent:
         # play (the play's cap is that times its actors), and an actor's roll on an unnamed line there
         self.play_actor_lines = int(os.environ.get("PLAY_ACTOR_LINES", "120"))
         self.play_reply_p = float(os.environ.get("PLAY_REPLY_P", "0.8"))
+        # v10.2 — the game master (`gm`): the Stage's silence before he is called, and the actor lines between his
+        # words. Only the member with `gm` reads them, so a typo never takes another member down
+        self.gm_silence_s, self.gm_every_n = 15.0, 4
+        if cfg.can("gm"):
+            self.gm_silence_s = float(os.environ.get("PLAY_GM_SILENCE_S", "15"))
+            self.gm_every_n = int(os.environ.get("PLAY_GM_EVERY_N", "4"))
         # v4.3 — the cat's initiative: after this much silence, at most so many a day, only in these local hours.
         # Only an agent with `nudge` reads them, so a typo never takes the whole room down (review #7).
         self.nudge_idle_ms, self.nudges_per_day, self.nudge_hours = 0, 0, (0, 0)
@@ -1291,7 +1297,8 @@ class Agent:
 
     @property
     def plays_file(self) -> Path:
-        """v10.1 — the plays this actor has remembered (their ids), so a restart never writes one twice."""
+        """v10.1 — the runs this actor has remembered (v10.2: their keys, `<play>@<started_ms>`; v10.1's a bare play
+        id), so a restart never writes one twice and a play performed twice is remembered twice."""
         return self.memory_file.parent / f"{self.cfg.localpart}.plays.json"
 
     def _plays_remembered(self) -> list[str]:
@@ -1302,14 +1309,15 @@ class Agent:
         return [x for x in got.get("remembered", []) if isinstance(x, str)] if isinstance(got, dict) else []
 
     async def play_tick(self) -> int:
-        """v10.1 (AGORA-292) — after a play (its run left `running`), once per actor per play: its journal line and its
-        note on the play (`play_summary`). Never for a play it was not in, never twice. How many it remembered."""
+        """v10.1 (AGORA-292) — after a play (its run left `running`), once per actor per run (v10.2: by the run's
+        key, code review v10.1 #6): its journal line and its note on the play (`play_summary`). Never for a play it was
+        not in, never twice. How many it remembered."""
         if not self.cfg.stage_room_id or self.llm is None or not self.cfg.can("summary"):
             return 0
         done = self._plays_remembered()
         count = 0
         for run in finished_runs(self.plays_dir):
-            if run.play in done:
+            if run.key in done:
                 continue
             play = load_play(run.play, self.plays_canon, self.plays_dir)
             if play is None:
@@ -1317,7 +1325,7 @@ class Agent:
             if play.role(self.cfg.localpart) is not None:
                 await self.remember_play(run, play)
                 count += 1
-            done.append(run.play)
+            done.append(run.key)
             save_json(self.plays_file, {"remembered": done[-200:]})
         return count
 

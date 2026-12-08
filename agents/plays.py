@@ -22,8 +22,11 @@ A play file is Markdown (radio-theatre.md §The play file):
 
 Only Claude's prompt (v10.2) ever holds `## Ядро` and `## Акти`; an actor's holds its own card alone (`actor_card`).
 The plays written in advance live in the private canon (`agents/canon/plays/<id>.md`), Hermes's in `state/plays/` from
-v10.5. The run state `state/plays/<id>.run.json` is written by Claude's process alone (v10.2) and read here. Pure but
-for the small file readers; nothing of a play or a run is ever logged but its id and counts.
+v10.5. A run's state, one file per run — `state/plays/<play>-<started_ms>.run.json` (v10.2; v10.1's `<id>.run.json`
+still reads) — is written by Claude's process alone (`save_run`) and read by every agent. v10.2 also holds the game
+master's pure parts here: the start and stop words, the cast line, his hidden lines (`stage_marks`) and the latest
+approved play. Pure but for the small file readers and `save_run`; nothing of a play or a run is ever logged but its id
+and counts.
 """
 
 from __future__ import annotations
@@ -31,7 +34,7 @@ from __future__ import annotations
 import json
 import logging
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 
@@ -113,6 +116,20 @@ class Run:
     started_ms: int = 0
     ended_ms: int | None = None
     lines: int = 0
+    acts: tuple[tuple[int, int], ...] = ()       # v10.2: (n, ts_ms) — when each act began
+    mutations: tuple[tuple[int, str], ...] = ()  # v10.2: (ts_ms, text) — the game master's changes of the plot
+    legacy: bool = False                         # v10.1's `<id>.run.json`: its key is the play's id alone
+
+    @property
+    def key(self) -> str:
+        """A run's identity (code review v10.1 #6): `<play>@<started_ms>`, so the same play performed twice is two
+        runs; v10.1's file keeps the bare play id it was remembered by."""
+        return self.play if self.legacy else f"{self.play}@{self.started_ms}"
+
+    @property
+    def act_started_ms(self) -> int:
+        """When the current act began: its entry in `acts`, else the run's start."""
+        return next((ts for n, ts in reversed(self.acts) if n == self.act), self.started_ms)
 
 
 def _forms(raw: str) -> tuple[str, ...]:
@@ -267,9 +284,17 @@ def check_play(play: Play, actor_lines: int) -> list[str]:
     return problems
 
 
-# --- the run state (written by Claude's process from v10.2; read by every agent) -------------------------------------
+# --- the run state (written by Claude's process alone from v10.2; read by every agent) --------------------------------
+RUN_SUFFIX = ".run.json"
+
+
+def run_path(state_dir: Path, run: Run) -> Path:
+    """A run's own file: `<play>-<started_ms>.run.json` (v10.2), or v10.1's `<play>.run.json` it was read from."""
+    return state_dir / (f"{run.play}{RUN_SUFFIX}" if run.legacy else f"{run.play}-{run.started_ms}{RUN_SUFFIX}")
+
+
 def load_run(path: Path) -> Run | None:
-    """A run state; a missing or broken file is no run."""
+    """A run state; a missing or broken file is no run. v10.1's shape (no `acts`, no `mutations`) still reads."""
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -280,60 +305,190 @@ def load_run(path: Path) -> Run | None:
     if not isinstance(play, str) or not play or status not in RUN_STATUSES:
         return None
 
-    def num(key: str, default: int | None) -> int | None:
-        value = raw.get(key)
+    def num(value, default: int | None) -> int | None:
         return value if isinstance(value, int) and not isinstance(value, bool) else default
 
-    return Run(play, status, num("act", 0) or 0, num("started_ms", 0) or 0, num("ended_ms", None),
-               num("lines", 0) or 0)
+    acts = tuple((num(a.get("n"), 0) or 0, num(a.get("ts"), 0) or 0) for a in raw.get("acts") or ()
+                 if isinstance(a, dict) and num(a.get("n"), None))
+    mutations = tuple((num(m.get("ts"), 0) or 0, m["text"]) for m in raw.get("mutations") or ()
+                      if isinstance(m, dict) and isinstance(m.get("text"), str) and m["text"].strip())
+    return Run(play, status, num(raw.get("act"), 0) or 0, num(raw.get("started_ms"), 0) or 0,
+               num(raw.get("ended_ms"), None), num(raw.get("lines"), 0) or 0, acts, mutations,
+               legacy=path.name == f"{play}{RUN_SUFFIX}")
+
+
+def save_run(state_dir: Path, run: Run) -> Path:
+    """The run state, atomically (0600) — by Claude's process alone; its file by its identity (`run_path`)."""
+    from agents.settings import save_json  # the one atomic writer; settings never imports plays
+    path = run_path(state_dir, run)
+    save_json(path, {"play": run.play, "status": run.status, "act": run.act, "started_ms": run.started_ms,
+                     "ended_ms": run.ended_ms, "lines": run.lines,
+                     "acts": [{"n": n, "ts": ts} for n, ts in run.acts],
+                     "mutations": [{"ts": ts, "text": text} for ts, text in run.mutations]})
+    return path
+
+
+def start_run(play_id: str, now_ms: int) -> Run:
+    """A new run of a play: `running`, in its first act from the owner's start."""
+    return Run(play_id, "running", 1, int(now_ms), acts=((1, int(now_ms)),))
+
+
+def end_run(run: Run, status: str, now_ms: int, lines: int | None = None) -> Run:
+    """The run over: `done` (its end, or the cap) or `stopped` (the owner's «Стоп», the breaker). A run already over
+    stays as it was."""
+    if status not in ("done", "stopped"):
+        raise ValueError(f"a run ends done or stopped, not {status!r}")
+    if run.status != "running":
+        return run
+    return replace(run, status=status, ended_ms=int(now_ms), lines=run.lines if lines is None else max(lines, 0))
+
+
+def apply_marks(run: Run, marks: list[tuple[str, object]], now_ms: int, lines: int | None = None) -> Run:
+    """The game master's hidden lines on his run, in their order: («act», N) moves to act N — forward only; one
+    already played or this one is nothing —, («mutation», text) is kept with its time, («end», None) ends it `done`.
+    A run already over takes none."""
+    for kind, value in marks:
+        if run.status != "running":
+            break
+        if kind == "act" and isinstance(value, int) and value > run.act:
+            run = replace(run, act=value, acts=(*run.acts, (value, int(now_ms))))
+        elif kind == "mutation" and isinstance(value, str) and value.strip():
+            run = replace(run, mutations=(*run.mutations, (int(now_ms), value.strip())))
+        elif kind == "end":
+            run = end_run(run, "done", now_ms, lines)
+    return run
 
 
 _PARSED: dict[Path, tuple[int, Play | None]] = {}
+
+
+def _read_play(path: Path, play_id: str) -> tuple[int, Play | None] | None:
+    """(mtime, play) of one play file, parsed once per file version; None: no such file. A malformed one is no play,
+    logged by its id alone."""
+    try:
+        mtime = path.stat().st_mtime_ns
+    except OSError:
+        return None
+    cached = _PARSED.get(path)
+    if cached is not None and cached[0] == mtime:
+        return cached
+    try:
+        play: Play | None = parse_play(path.read_text(encoding="utf-8"), play_id)
+    except (OSError, PlayError) as exc:
+        log.warning("play: %s cannot be read (%s)", play_id, exc if isinstance(exc, PlayError) else
+                    type(exc).__name__)
+        play = None
+    _PARSED[path] = (mtime, play)
+    return _PARSED[path]
 
 
 def load_play(play_id: str, canon_dir: Path = CANON_PLAYS, state_dir: Path = STATE_PLAYS) -> Play | None:
     """A play by its id: the canon's (written in advance) first, then `state/plays/` (Hermes's, v10.5); parsed once
     per file version. A missing or malformed file is no play, logged by its id alone."""
     for folder in (canon_dir, state_dir):
-        path = folder / f"{play_id}.md"
-        try:
-            mtime = path.stat().st_mtime_ns
-        except OSError:
-            continue
-        cached = _PARSED.get(path)
-        if cached is not None and cached[0] == mtime:
-            return cached[1]
-        try:
-            play: Play | None = parse_play(path.read_text(encoding="utf-8"), play_id)
-        except (OSError, PlayError) as exc:
-            log.warning("play: %s cannot be read (%s)", play_id, exc if isinstance(exc, PlayError) else
-                        type(exc).__name__)
-            play = None
-        _PARSED[path] = (mtime, play)
-        return play
+        got = _read_play(folder / f"{play_id}.md", play_id)
+        if got is not None:
+            return got[1]
     return None
 
 
-def finished_runs(state_dir: Path = STATE_PLAYS) -> list[Run]:
-    """The runs that left `running` (`done`, `stopped`), oldest first — each actor remembers each once."""
+def latest_approved(canon_dir: Path = CANON_PLAYS, state_dir: Path = STATE_PLAYS) -> Play | None:
+    """v10.2 — the play «Завіса!» opens: the newest `approved` play by its file's time, of the canon's and
+    `state/plays/`'s (the canon's wins an id both hold). A malformed file is skipped, logged by its id alone."""
+    best: tuple[int, str, Play] | None = None
+    seen: set[str] = set()
+    for folder in (canon_dir, state_dir):
+        try:
+            paths = sorted(folder.glob("*.md"))
+        except OSError:
+            continue
+        for path in paths:
+            if path.stem in seen:
+                continue
+            seen.add(path.stem)
+            got = _read_play(path, path.stem)
+            if got is None or got[1] is None or got[1].status != "approved":
+                continue
+            if best is None or (got[0], path.stem) > best[:2]:
+                best = (got[0], path.stem, got[1])
+    return best[2] if best else None
+
+
+def _runs(state_dir: Path) -> list[Run]:
     try:
-        paths = sorted(state_dir.glob("*.run.json"))
+        paths = sorted(state_dir.glob(f"*{RUN_SUFFIX}"))
     except OSError:
         return []
-    runs = [run for run in (load_run(p) for p in paths) if run is not None and run.status != "running"]
+    return [run for run in (load_run(p) for p in paths) if run is not None]
+
+
+def finished_runs(state_dir: Path = STATE_PLAYS) -> list[Run]:
+    """The runs that left `running` (`done`, `stopped`), oldest first — each actor remembers each once, by its key."""
+    runs = [run for run in _runs(state_dir) if run.status != "running"]
     return sorted(runs, key=lambda r: (r.started_ms, r.play))
 
 
 def running_play(state_dir: Path = STATE_PLAYS, canon_dir: Path = CANON_PLAYS) -> tuple[Run, Play] | None:
     """The play that runs now: the newest run state whose status is `running`, with its play file. None: no play —
     also when the running play's file is missing or malformed."""
-    try:
-        paths = sorted(state_dir.glob("*.run.json"))
-    except OSError:
-        return None
-    runs = [run for run in (load_run(p) for p in paths) if run is not None and run.status == "running"]
+    runs = [run for run in _runs(state_dir) if run.status == "running"]
     if not runs:
         return None
     run = max(runs, key=lambda r: (r.started_ms, r.play))
     play = load_play(run.play, canon_dir, state_dir)
     return (run, play) if play is not None else None
+
+
+# --- v10.2: the game master's words, pure ---------------------------------------------------------------------------
+START_WORDS = frozenset({"завіса", "починаймо"})  # the owner's start in the Stage
+STOP_WORDS = frozenset({"стоп"})                   # and his stop
+CAST_PREFIX = "Дійові особи і виконавці:"          # the opening's cast line — it chooses no actor
+_WORDS_RE = re.compile(r"\w+")
+
+
+def _only(text: str, words: frozenset[str]) -> bool:
+    found = _WORDS_RE.findall((text or "").lower())
+    return bool(found) and all(w in words for w in found)
+
+
+def is_start(text: str) -> bool:
+    """A line of start words alone («Завіса!», «Починаймо!»), punctuation and case aside."""
+    return _only(text, START_WORDS)
+
+
+def is_stop(text: str) -> bool:
+    """A line of «стоп» alone («Стоп!»), punctuation and case aside."""
+    return _only(text, STOP_WORDS)
+
+
+def cast_line(play: Play, names: dict[str, str]) -> str:
+    """The opening names the cast openly, in its order — so Лілі learns her character from the room: «Дійові особи і
+    виконавці: Соломія — Ада; Остап — Бруно.» `names`: localpart → the name the room knows."""
+    parts = [f"{r.name} — {names.get(r.localpart, r.localpart)}" for r in play.cast]
+    return f"{CAST_PREFIX} {'; '.join(parts)}."
+
+
+# his hidden lines, each on a line of its own, in any case; a decoration of markdown or quotes around one is no text
+_MARK_EDGE = " \t*_#«»\"'`[]"
+_ACT_MARK_RE = re.compile(r"^акт\s+(\d{1,2})\s*[.!:]?$", re.IGNORECASE)
+_MUTATION_MARK_RE = re.compile(r"^мутація\s*[:：—–-]\s*(.+)$", re.IGNORECASE)
+_END_MARK_RE = re.compile(r"^кінець\s*[.!]?$", re.IGNORECASE)
+
+
+def stage_marks(text: str) -> tuple[str, list[tuple[str, object]]]:
+    """The game master's message → (what the room hears, his hidden lines in order): «АКТ N» → («act», N), «МУТАЦІЯ:
+    …» → («mutation», text), «КІНЕЦЬ» → («end», None). Each mark's line is taken out wherever it stands; the rest
+    keeps its order. A message of marks alone is ""."""
+    kept: list[str] = []
+    marks: list[tuple[str, object]] = []
+    for line in (text or "").splitlines():
+        bare = line.strip().strip(_MARK_EDGE).strip()
+        if m := _ACT_MARK_RE.match(bare):
+            marks.append(("act", int(m.group(1))))
+        elif m := _MUTATION_MARK_RE.match(bare):
+            marks.append(("mutation", m.group(1).strip().strip(_MARK_EDGE).strip()))
+        elif _END_MARK_RE.match(bare):
+            marks.append(("end", None))
+        else:
+            kept.append(line.rstrip())
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(kept)).strip(), marks

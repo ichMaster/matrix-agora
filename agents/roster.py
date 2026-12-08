@@ -27,7 +27,8 @@ CAPABILITIES = ("canon", "life", "summary", "chronicle", "plans", "today", "worl
                 "photos_fal",  # v6.5: the owner's switch of her photos to fal (Seedream, the checker off)
                 "initiative",  # v8.3: a bridge's own line in the room, when Lumi offers one
                 "stamps",  # v9.1: a time — its age and its date — on every memory and plan in her prompt
-                "checklist")  # v9.2: her checklist — what she plans herself and what came of it
+                "checklist",  # v9.2: her checklist — what she plans herself and what came of it
+                "gm")  # v10.2: the game master on the Stage — Claude runs a play
 TYPES: dict[str, frozenset[str]] = {
     # a human persona: the full memory stack, no horoscope — v5.10: a person's TOML may switch `mood` on (Кіра)
     "persona": frozenset({"canon", "life", "summary", "chronicle", "plans", "today", "world", "voice"}),
@@ -47,7 +48,7 @@ TYPES: dict[str, frozenset[str]] = {
     "bridge": frozenset({"initiative"}),
 }
 CREATURE_ONLY = frozenset({"pastlife", "nudge"})  # v4.3: no persona remembers a past life or speaks first
-ASSISTANT_ONLY = frozenset({"news"})               # v4.5: only Claude brings news unasked
+ASSISTANT_ONLY = frozenset({"news", "gm"})         # v4.5: only Claude brings news unasked; v10.2: and runs a play
 HERALD_ONLY = frozenset({"digest", "transcribe"})  # v5.1: only the herald digests; v5.2: and transcribes
 BRIDGE_ONLY = frozenset({"initiative"})            # v8.3: only a bridge posts Lumi's offers
 PERSONA_ONLY = frozenset({"private", "telegram", "recall", "facts", "emotion", "events", "thoughts", "fallback",
@@ -67,7 +68,8 @@ NEEDS = {"telegram": "private",                    # v5.7: the bot is a door to 
          "photos_fal": "photos",                   # v6.5: the switch moves her photos, never without them
          "checklist": "private"}                   # v9.2: her arrangements with him are made alone with him
 INITIATIVES = ("nudge", "news", "initiative")      # who may speak first: one member per initiative (v8.3: a bridge)
-SINGLES = (*INITIATIVES, "digest", "transcribe")   # one member per simulation with each of these
+SINGLES = (*INITIATIVES, "digest", "transcribe",   # one member per simulation with each of these;
+           "gm")                                   # v10.2: one game master — his process alone writes a run
 ENGINES = ("gemini", "claude-sdk",  # v4.4: Claude through the Agent SDK, on the subscription only
            "lumi-http")          # v8.1: Lumi's agora space API — a bridge's alone
 BRIDGE_MODES = ("mention-only", "ranked")  # v8.1: she answers when named; v8.2 (AGORA-270): under the full rules
@@ -218,7 +220,8 @@ def load_roster(sim_id: str, registry_path: Path = REGISTRY_PATH, agents_dir: Pa
     for single in SINGLES:  # one member per initiative: two would race on the same silence (v4.3 review #6); one herald
         holders = [n for n, m in roster.items() if m.can(single)]
         if len(holders) > 1:
-            what = {"digest": "digest the room", "transcribe": "transcribe the owner"}.get(single, "start conversations")
+            what = {"digest": "digest the room", "transcribe": "transcribe the owner",
+                    "gm": "run the plays"}.get(single, "start conversations")
             raise RosterError(f"{sim_id}: only one member may {what} with '{single}', got {', '.join(holders)}")
     owners: dict[str, str] = {}  # v5.5: a form that names two members would choose the wrong one
     for name, member in roster.items():

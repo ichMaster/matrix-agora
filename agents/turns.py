@@ -14,7 +14,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 
 from agents.config import AgentConfig
-from agents.plays import Play, play_cap, stage_names
+from agents.plays import Play, Run, play_cap, stage_names
 from agents.roster import Member, speakers
 
 PASS_RE = re.compile(r"^\W*PASS\W*$")
@@ -337,6 +337,68 @@ def decide_stage_reply(
     if me.localpart not in called and rng() >= reply_p:
         return ReplyDecision(False, reason="probability")
     return ReplyDecision(True, delay(), "named-on-stage" if me.localpart in called else "next-on-stage")
+
+
+# --- v10.2: the game master's turn ---------------------------------------------------------------------------------
+GM_REASONS = ("opening", "cap", "named", "minor", "budget", "every", "silence")
+
+
+def names_actor(text: str, cast: list[Member], play: Play) -> bool:
+    """The line names an actor of the cast — by its character's name forms or by its own (as `stage_order`)."""
+    roles = stage_names(play)
+    return any(_names_any(text, roles.get(m.localpart, ())) or mentions(text, m.name_forms, m.user_id) for m in cast)
+
+
+def gm_due(
+    lines: list[tuple[str, int, str]],
+    *,
+    play: Play,
+    run: Run,
+    cast: list[Member],
+    gm: Member,
+    owner_name: str,
+    now_ms: int,
+    last_call_ms: int | None,
+    pending: bool,
+    actor_lines: int,
+    every_n: int,
+    silence_s: float,
+) -> str | None:
+    """v10.2 — why the game master is called now, or None. `lines` are the Stage's `(speaker, ts_ms, text)` since the
+    run's start; `last_call_ms` is when his last call of this run began (None: none yet). Never while his reply is on
+    its way. Then, in order: `opening` (no call yet: he opens the play), `cap` (the play's cap is reached), `named` (the
+    owner's last line names him), `minor` (an actor's last line names a minor character and no actor), `budget` (the
+    current act's line budget `high` is spent), `every` (`every_n` actor lines without him), `silence` (`silence_s`
+    of silence since the Stage's last line and his last call). A line triggers him once: only a line newer than his
+    last call counts."""
+    if pending:
+        return None
+    if last_call_ms is None:
+        return "opening"
+
+    def newer(line) -> bool:
+        return line[1] > last_call_ms
+
+    actors = {m.name for m in cast}
+    acted = [ln for ln in lines if ln[0] in actors]
+    if acted and len(acted) >= play_cap(play, actor_lines) and newer(acted[-1]):
+        return "cap"
+    owners = [ln for ln in lines if ln[0] == owner_name]
+    if owners and newer(owners[-1]) and mentions(owners[-1][2], gm.name_forms, gm.user_id):
+        return "named"
+    if acted and newer(acted[-1]) and _names_any(acted[-1][2], play.minors) \
+            and not names_actor(acted[-1][2], cast, play):
+        return "minor"
+    act = next((a for a in play.acts if a.n == run.act), None)
+    in_act = [ln for ln in acted if ln[1] > run.act_started_ms]
+    if act is not None and act.high > 0 and len(in_act) >= act.high and newer(in_act[act.high - 1]):
+        return "budget"  # once an act: the line that spent it is newer than his last call
+    if sum(1 for ln in acted if newer(ln)) >= max(every_n, 1):
+        return "every"
+    last = max([ln[1] for ln in lines] + [last_call_ms])
+    if now_ms - last >= silence_s * 1000:
+        return "silence"
+    return None
 
 
 def ambient_draw(event_id: str, text: str, m: Member, react_p: float, purr_p: float,
