@@ -6,7 +6,7 @@ import asyncio
 import json
 from datetime import date, datetime
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 from zoneinfo import ZoneInfo
 
 from agents.archive import PLACE_LABEL, PLACES, Archive, render_recalled
@@ -164,3 +164,22 @@ def test_a_stopped_play_is_remembered_and_one_without_her_is_only_marked(tmp_pat
                                                             "соломія, соломіє, пані соломіє\n", ""), encoding="utf-8")
     assert asyncio.run(other.play_tick()) == 0
     assert json.loads(other.plays_file.read_text())["remembered"] == ["klyuch", "solo"]
+
+
+def test_a_play_that_fills_the_session_starts_its_early_summary(tmp_path):
+    """Code review v10.1 #4: the Stage's lines fill an actor's session as Agora's do — at `SESSION_MAX_MESSAGES` an
+    early summary starts, so the bound of twice that never trims the session's lines unsummarized."""
+    agent = make_agent(tmp_path)
+    agent.session_max = 3
+    agent.summarize = AsyncMock()
+    run_play(agent)
+
+    async def go():
+        for n in range(3):
+            await agent.on_message(*line("!stage", "@bruno:agora.lan", f"Репліка {n}", f"$s{n}", 1000 + n))
+            await asyncio.sleep(0)
+        for task in list(agent._tasks):
+            task.cancel()
+    asyncio.run(go())
+    assert len(agent.session) == 3 and all(STAGE_MARK in who for who, _ in agent.session)
+    agent.summarize.assert_awaited_once()

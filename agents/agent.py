@@ -1173,13 +1173,7 @@ class Agent:
                     self.session.append((speaker, event.body))
                 if len(self.session) > 2 * self.session_max:
                     self.session = self.session[-2 * self.session_max:]  # bounded even if summaries fail
-                if (
-                    self.cfg.can("summary")
-                    and len(self.session) >= self.session_max
-                    and not self._summary_lock.locked()
-                    and (self.last_attempt_ms is None or self.clock() - self.last_attempt_ms >= 60_000)
-                ):
-                    self._spawn(self.summarize())  # timeline cap → early summary (rate-limited)
+                self._summary_if_full()
             playing = self.play_now()  # v10.1: an actor of the running play is on the Stage — Agora waits for it
             verdict = should_handle(room.room_id, event.sender, self.cfg, self.others,
                                     play=playing[1] if playing else None)
@@ -1281,7 +1275,19 @@ class Agent:
             self.session.append((stage_label(speaker), text))
             if len(self.session) > 2 * self.session_max:
                 self.session = self.session[-2 * self.session_max:]
+            self._summary_if_full()  # code review v10.1 #4: a play fills the session as Agora does
         self._archive(event_id, ts_ms, "stage", "matrix", speaker, text)
+
+    def _summary_if_full(self) -> None:
+        """The session at `SESSION_MAX_MESSAGES` → an early summary (rate-limited to one a minute), so the bound of
+        twice that never trims a line unsummarized — after Agora's lines and (v10.1) the Stage's alike."""
+        if (
+            self.cfg.can("summary")
+            and len(self.session) >= self.session_max
+            and not self._summary_lock.locked()
+            and (self.last_attempt_ms is None or self.clock() - self.last_attempt_ms >= 60_000)
+        ):
+            self._spawn(self.summarize())  # timeline cap → early summary (rate-limited)
 
     @property
     def plays_file(self) -> Path:
