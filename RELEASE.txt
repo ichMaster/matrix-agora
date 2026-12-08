@@ -1,3 +1,31 @@
+Version 10.1.0 (2026-12-08)
+---------------------------
+- The Stage, Agora's second room (phase v10.1, AGORA-287…294):
+  STAGE_ROOM_ID from the registry's `stage` endpoint; every member but
+  the cat joins it at the owner's invite; each room its own timeline
+  and window; outside a play nobody answers there (`ignored: no play`).
+- The play file (agents/canon/plays/<id>.md, private) and its run state
+  (state/plays/<id>.run.json, hand-written until v10.2's game master).
+- Turns on the Stage: R2 by character names, the owner only the
+  audience, no wave limit, PLAY_ACTOR_LINES (120) each and the play's
+  cap that times its actors, PLAY_REPLY_P (0.8) on an unnamed turn.
+- An actor's line: its Agora prompt with the play's line and its own
+  card alone, on Agora's model (kind `stage`, never her cache), always
+  in voice within the monthly cap; Лілі's turns on Lumi's agora channel.
+- The Agora pause: an actor of the running play ignores Agora; the
+  cat's nudges, Claude's news, the companions' writing first and Лілі's
+  initiative wait; her Agora lines held and heard after the play.
+- Memory of a play, as a play: Stage lines marked «у виставі», recall's
+  place `stage`, once per actor its journal line and its note
+  (`play_summary`); never a fact about him from a play.
+- Claude's container takes STAGE_ROOM_ID from the shared file.
+- Code review: a restart during a play seeds the Stage back to its
+  start (#1); the audience's line never cancels an actor's on its way
+  (#2); a play's lines start the session's early summary (#4); a
+  malformed play's reason never carries its text into the log (#5).
+- Owner's live checks confirmed: the Stage with ten members, Кіт not;
+  no answer there outside a play; Agora as before.
+
 Version 9.2.3 (2026-12-07)
 ---------------------------
 - In lumi mode her talk is summarized by the day alone: no hourly
