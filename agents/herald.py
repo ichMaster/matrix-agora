@@ -71,17 +71,33 @@ from agents.llm import DIGEST_MODEL, GeminiClient
 from agents.logic import TRANSCRIPT_PREFIX, is_edit, should_join_invite, transcript_content, without_outing
 from agents.matrix import download, join_room, login
 from agents.nudge import parse_hours
+from agents.plays import CANON_PLAYS, Play, Run, finished_runs, load_play
 from agents.recording import (
     CLOSING,
+    END_GRACE_MS,
     GAP_PAUSE_S,
+    PLAY_TRIES,
     RECORD_SKILL,
     Event,
+    Piece,
+    PlaysRecord,
+    act_silence,
     assemble,
     decode_to_pcm,
+    load_plays_record,
+    mark_failed,
+    mark_recorded,
     now_line,
     opening_line,
+    plan_play,
     plan_recording,
+    play_closing,
+    play_file_name,
+    play_opening,
+    play_summary_line,
     recording_mark,
+    runs_to_record,
+    save_plays_record,
     silence,
 )
 from agents.roster import Member, load_roster, speakers
@@ -127,6 +143,8 @@ def route(room_id: str, sender: str, text: str, cfg: AgentConfig, private_room: 
         return "own", "own-message"
     if room_id == cfg.room_id:
         return ("count", "agora") if counts(text) else ("ignored", "purr")
+    if cfg.stage_room_id and room_id == cfg.stage_room_id:
+        return "ignored", "stage"  # v10.3: read when a play is recorded, never answered, never logged line by line
     if private_room is None or room_id != private_room:
         return "ignored", "foreign-room"
     if sender != cfg.owner:
@@ -140,6 +158,8 @@ def route_audio(room_id: str, sender: str, cfg: AgentConfig, private_room: str |
     speaker; ("private", …) the owner's in his room — heard as a message to him; ("ignored", reason) otherwise."""
     if sender == cfg.user_id:
         return "ignored", "own-audio"
+    if cfg.stage_room_id and room_id == cfg.stage_room_id:
+        return "ignored", "stage"         # v10.3: the owner is the Stage's audience — never transcribed there
     if sender in members:
         return "ignored", "member-audio"  # v5.3: a speaker's voice is a copy of its text line — never logged
     if sender != cfg.owner:
@@ -167,6 +187,7 @@ class Herald:
                  state_dir: Path = Path("state"), stt: DeepgramSTT | None = None) -> None:
         self.cfg = cfg
         roster = roster if roster is not None else load_roster(cfg.simulation, strict_for=cfg.localpart)
+        self.roster = roster  # v10.3: a play's cast and its game master by their localparts
         self.personas = [m for m in roster.values() if m.type == "persona"]
         # v5.4 — whose voice speaks a typed line in the recording: the owner's clone, each speaker's own
         self.voice_ids = {cfg.owner: os.environ.get("OWNER_VOICE_ID", "").strip(),
@@ -207,6 +228,12 @@ class Herald:
         self.clock = lambda: int(time.time() * 1000)  # injectable
         self.state_file = state_dir / f"{cfg.localpart}.digest.json"
         self.usage_file = state_dir / f"{cfg.localpart}.usage.jsonl"
+        # v10.3 — the recording of a play: the run states and Hermes's plays, the plays written in advance, his record
+        self.plays_dir = state_dir / "plays"
+        self.canon_plays = CANON_PLAYS
+        self.plays_file = state_dir / f"{cfg.localpart}.recordings.json"
+        self._plays: PlaysRecord | None = None
+        self._play_retry_at = 0
         # his writing: Gemini, or from v7.1 Claude on the subscription (his TOML's `engine`) — built once his keys are
         # out of the environment, so the CLI inherits none of them
         if llm is not None:
@@ -471,14 +498,14 @@ class Herald:
         return ok
 
     # --- the recording (v5.4) -----------------------------------------------------------------------------------------
-    async def fetch_events(self, start_ms: int, end_ms: int) -> tuple[list[Event], bool]:
-        """Agora's text and audio messages in [start, end), oldest first, as the recording reads them — paged back
-        like `fetch`, bounded; and whether the read completed."""
+    async def fetch_events(self, start_ms: int, end_ms: int, room: str | None = None) -> tuple[list[Event], bool]:
+        """A room's text and audio messages in [start, end), oldest first, as the recording reads them — Agora's, or
+        (v10.3) the Stage's — paged back like `fetch`, bounded; and whether the read completed."""
+        room = room or self.cfg.room_id
         token = getattr(self.client, "next_batch", None)
         out: list[Event] = []
         for _ in range(MAX_PAGES * 2):
-            resp = await self.client.room_messages(self.cfg.room_id, start=token, direction=MessageDirection.back,
-                                                   limit=PAGE)
+            resp = await self.client.room_messages(room, start=token, direction=MessageDirection.back, limit=PAGE)
             if isinstance(resp, RoomMessagesError):
                 log.error("reading the room failed: %s", resp.status_code or "error")
                 return [], False
@@ -509,6 +536,69 @@ class Herald:
             return None
         return ElevenLabsTTS(self._voice_key, voice_id)
 
+    async def _render(self, plan: list[Piece], opening: str, closing: str) -> tuple[list[tuple[bytes, bool]], int,
+                                                                                    int]:
+        """A recording's sounds — (the sounds, spoken, left out): his opening and closing in his voice, a voice
+        downloaded as it is, a line spoken in its speaker's voice, a long silence's and (v10.3) an act's pause.
+        Every TTS call is his own budget's (`HERMES_TTS_MONTHLY_CHARS`)."""
+        used, budget = self.month_used(self.clock()), self.monthly_chars
+        sounds: list[tuple[bytes, bool]] = []
+        left_out = spoken = 0
+
+        async def speak(voice_id: str, line: str) -> bytes | None:
+            nonlocal used, spoken
+            tts = self._tts_for(voice_id)
+            if tts is None or used + len(line) > budget:
+                return None
+            t0 = time.monotonic()
+            pcm = await tts.synth(line)
+            self.record_tts(len(line), pcm is not None, round((time.monotonic() - t0) * 1000))
+            if pcm is None:
+                return None
+            used, spoken = used + len(line), spoken + 1
+            return await decode_to_pcm(pcm, raw=True)
+
+        first = await speak(self.voice_id, opening)
+        if first:
+            sounds.append((first, True))
+        for piece in plan:
+            pcm = None
+            if piece.kind == "audio":
+                data = await download(self.client, piece.mxc, TRANSCRIBE_MAX_BYTES)
+                pcm = await decode_to_pcm(data) if data else None
+            elif piece.kind == "speak":
+                pcm = await speak(self.voice_ids.get(piece.speaker, ""), piece.text)
+            elif piece.kind == "act":  # v10.3: an act's start
+                sounds.append((act_silence(), False))
+                continue
+            else:  # a long silence: a longer pause, no spoken time (the owner, 2026-10-20)
+                sounds.append((silence(GAP_PAUSE_S), False))
+                continue
+            if pcm:
+                sounds.append((pcm, False))
+            else:
+                left_out += 1
+        last = await speak(self.voice_id, closing)
+        if last:
+            sounds.append((last, True))
+        return sounds, spoken, left_out
+
+    async def _send_parts(self, parts: list[tuple[bytes, int]], name_of) -> int | None:
+        """Each part uploaded and sent to his room alone as a plain `m.audio` file (`name_of(i, n)`); the total
+        length in ms, or None when an upload failed (logged)."""
+        total_ms = 0
+        for i, (ogg, dur) in enumerate(parts, 1):
+            name = name_of(i, len(parts))
+            resp, _ = await self.client.upload(io.BytesIO(ogg), content_type="audio/ogg", filename=name,
+                                               filesize=len(ogg))
+            if not isinstance(resp, UploadResponse):
+                log.error("recording upload failed: %s", getattr(resp, "status_code", type(resp).__name__))
+                return None
+            await self.send_private({"msgtype": "m.audio", "body": name, "url": resp.content_uri,
+                                     "info": {"mimetype": "audio/ogg", "size": len(ogg), "duration": dur}})
+            total_ms += dur
+        return total_ms
+
     async def record(self, start_ms: int, end_ms: int, announce: bool = True) -> bool:
         """The Agora recording (v5.4): the stretch's lines in the voices of those who said them, one audio file (or
         parts) in the private room, then one line of text. Every TTS call is his own budget's. `announce`: the
@@ -531,43 +621,8 @@ class Herald:
                 lines = [p for p in plan if p.kind != "gap"]
                 if announce:  # a day's stretch takes minutes; the typing shows for 30 s only
                     await self.send_text(f"Збираю запис — {len(lines)} реплік, це кілька хвилин.")
-                used, budget = self.month_used(self.clock()), self.monthly_chars
-                sounds: list[tuple[bytes, bool]] = []
-                left_out = spoken = 0
-
-                async def speak(voice_id: str, line: str) -> bytes | None:
-                    nonlocal used, spoken
-                    tts = self._tts_for(voice_id)
-                    if tts is None or used + len(line) > budget:
-                        return None
-                    t0 = time.monotonic()
-                    pcm = await tts.synth(line)
-                    self.record_tts(len(line), pcm is not None, round((time.monotonic() - t0) * 1000))
-                    if pcm is None:
-                        return None
-                    used, spoken = used + len(line), spoken + 1
-                    return await decode_to_pcm(pcm, raw=True)
-
-                opening = await speak(self.voice_id, opening_line(lines[0].ts, lines[-1].ts, self.tz))
-                if opening:
-                    sounds.append((opening, True))
-                for piece in plan:
-                    pcm = None
-                    if piece.kind == "audio":
-                        data = await download(self.client, piece.mxc, TRANSCRIBE_MAX_BYTES)
-                        pcm = await decode_to_pcm(data) if data else None
-                    elif piece.kind == "speak":
-                        pcm = await speak(self.voice_ids.get(piece.speaker, ""), piece.text)
-                    else:  # a long silence: a longer pause, no spoken time (the owner, 2026-10-20)
-                        sounds.append((silence(GAP_PAUSE_S), False))
-                        continue
-                    if pcm:
-                        sounds.append((pcm, False))
-                    else:
-                        left_out += 1
-                closing = await speak(self.voice_id, CLOSING)
-                if closing:
-                    sounds.append((closing, True))
+                sounds, spoken, left_out = await self._render(
+                    plan, opening_line(lines[0].ts, lines[-1].ts, self.tz), CLOSING)
                 if left_out == len(lines):
                     await self.send_text("Запис не склався: жодної репліки не вдалося озвучити.")
                     log.warning("recording: no line could be voiced (%d left out)", left_out)
@@ -578,24 +633,113 @@ class Herald:
                     log.error("recording: nothing could be assembled")
                     return False
                 day = local_now(lines[0].ts, self.tz).strftime("%Y-%m-%d")
-                total_ms = 0
-                for i, (ogg, dur) in enumerate(parts, 1):
-                    name = f"Агора {day}.ogg" if len(parts) == 1 else f"Агора {day} ({i} з {len(parts)}).ogg"
-                    resp, _ = await self.client.upload(io.BytesIO(ogg), content_type="audio/ogg", filename=name,
-                                                       filesize=len(ogg))
-                    if not isinstance(resp, UploadResponse):
-                        log.error("recording upload failed: %s", getattr(resp, "status_code", type(resp).__name__))
-                        await self.send_text("Запис не вдалося надіслати — спробуй трохи згодом.")
-                        return False
-                    await self.send_private({"msgtype": "m.audio", "body": name, "url": resp.content_uri,
-                                             "info": {"mimetype": "audio/ogg", "size": len(ogg), "duration": dur}})
-                    total_ms += dur
+                total_ms = await self._send_parts(
+                    parts, lambda i, n: f"Агора {day}.ogg" if n == 1 else f"Агора {day} ({i} з {n}).ogg")
+                if total_ms is None:
+                    await self.send_text("Запис не вдалося надіслати — спробуй трохи згодом.")
+                    return False
                 first = local_now(lines[0].ts, self.tz)
                 last = local_now(lines[-1].ts, self.tz)
                 await self.send_text(f"Агора, {first:%H:%M}–{last:%H:%M} · {round(total_ms / 60000)} хв · "
                                      f"{len(lines)} реплік (озвучено зараз: {spoken}, пропущено: {left_out})")
                 log.info("recording: sent (%d parts, %d min, %d lines, %d spoken, %d left out)", len(parts),
                          round(total_ms / 60000), len(lines), spoken, left_out)
+                return True
+            finally:
+                await self._typing(False)
+
+    # --- the recording of a play (v10.3) --------------------------------------------------------------------------
+    def plays_record(self) -> PlaysRecord:
+        """His record of the plays, read once: a new one watches from now and is written at once, so nothing that
+        ended before his first start with v10.3 is ever recorded."""
+        if self._plays is None:
+            self._plays, new = load_plays_record(self.plays_file, self.clock())
+            if new:
+                self._save_plays(self._plays)
+        return self._plays
+
+    def _save_plays(self, record: PlaysRecord) -> None:
+        self._plays = record
+        try:
+            save_plays_record(self.plays_file, record)
+        except OSError as exc:
+            log.error("plays record not written: %s", type(exc).__name__)
+
+    async def play_tick(self) -> None:
+        """One watcher step for the plays: the oldest finished run not yet recorded — a run no actor spoke in, or one
+        whose play is gone, marked without a recording; a failed recording tried again after `RETRY_MS`, given up
+        after `PLAY_TRIES`."""
+        if not self.cfg.stage_room_id or self.clock() < self._play_retry_at or self._busy.locked():
+            return
+        record = self.plays_record()
+        due = runs_to_record(finished_runs(self.plays_dir), set(record.recorded), record.since_ms)
+        if not due:
+            return
+        run = due[0]
+        if run.lines <= 0:
+            log.info("recording: %s not recorded (no actor spoke)", run.key)
+            self._save_plays(mark_recorded(record, run.key))
+            return
+        play = load_play(run.play, self.canon_plays, self.plays_dir)
+        if play is None:
+            log.warning("recording: %s given up (no play)", run.key)
+            self._save_plays(mark_recorded(record, run.key))
+            return
+        if await self.record_play(run, play):
+            self._save_plays(mark_recorded(self.plays_record(), run.key))
+            return
+        record = mark_failed(self.plays_record(), run.key)
+        if record.tried(run.key) >= PLAY_TRIES:
+            log.warning("recording: %s given up", run.key)
+            self._save_plays(mark_recorded(record, run.key))
+            await self.send_text(f"Запис вистави «{play.title}» не склався.")
+            return
+        self._save_plays(record)
+        self._play_retry_at = self.clock() + RETRY_MS
+
+    async def record_play(self, run: Run, play: Play) -> bool:
+        """The recording of a play (v10.3): the Stage's lines of the run's period, the cast's and the game master's,
+        each in the voice of the one who said it (`plan_play`), his opening and closing from the play file, an act's
+        pause; one `m.audio` (or parts) to his room alone, then one line. True: done — sent, or nothing there to
+        record (said in one line); False: a failure worth another try (the read, the assembly, the upload)."""
+        async with self._busy:
+            if await self.ensure_private_room() is None:
+                return False
+            await self._typing(True)
+            try:
+                end = (run.ended_ms or run.started_ms) + END_GRACE_MS
+                events, complete = await self.fetch_events(run.started_ms, end, room=self.cfg.stage_room_id)
+                if not complete:
+                    log.error("recording: %s — the Stage could not be read", run.key)
+                    return False
+                users = {m.localpart: m.user_id for m in self.roster.values()}
+                cast = {users[r.localpart] for r in play.cast if r.localpart in users}
+                gm = next((m for m in self.roster.values() if m.can("gm")), None)
+                plan = plan_play(events, cast, gm.user_id if gm else "", run)
+                lines = [p for p in plan if p.kind not in ("act", "gap")]
+                if not lines:
+                    await self.send_text(f"Запис вистави «{play.title}» не склався: на Сцені нічого не знайшлося.")
+                    log.warning("recording: %s — nothing on the Stage", run.key)
+                    return True
+                names = {m.localpart: m.name for m in self.roster.values()}
+                sounds, spoken, left_out = await self._render(
+                    plan, play_opening(play), play_closing(play, names, gm.name if gm else "Клод", run))
+                if left_out == len(lines):
+                    await self.send_text(f"Запис вистави «{play.title}» не склався: жодної репліки не вдалося "
+                                         "озвучити.")
+                    log.warning("recording: %s — no line could be voiced (%d left out)", run.key, left_out)
+                    return True
+                parts = await assemble(sounds)
+                if not parts:
+                    log.error("recording: %s — nothing could be assembled", run.key)
+                    return False
+                total_ms = await self._send_parts(parts, lambda i, n: play_file_name(play.title, i, n))
+                if total_ms is None:
+                    return False
+                minutes = round(total_ms / 60000)
+                await self.send_text(play_summary_line(play, run, minutes, len(lines), spoken, left_out))
+                log.info("recording: play %s sent (%d parts, %d min, %d lines, %d spoken, %d left out)", run.key,
+                         len(parts), minutes, len(lines), spoken, left_out)
                 return True
             finally:
                 await self._typing(False)
@@ -648,7 +792,7 @@ class Herald:
                 self.new_count += 1  # v5.3: a speaker's voiced line counts toward the next digest, like its text did
                 return
             if where == "ignored":
-                if why not in ("own-audio", "member-audio"):
+                if why not in ("own-audio", "member-audio", "stage"):
                     log.info("ignored: %s (room %s)", why, room.room_id)
                 return
             self._spawn(self._heard_voice(event, where))
@@ -696,7 +840,7 @@ class Herald:
             elif what == "ask":
                 log.info("ask: a question from the owner")
                 self._spawn(self.answer(event.body, str(getattr(event, "event_id", "") or "")))
-            elif what == "ignored" and why != "purr":
+            elif what == "ignored" and why not in ("purr", "stage"):
                 log.info("ignored: %s (room %s)", why, room.room_id)
         except Exception:
             log.exception("message handler failed (he keeps running)")
@@ -730,7 +874,11 @@ class Herald:
         task.add_done_callback(self._tasks.discard)
 
     async def tick(self) -> None:
-        """One watcher step: a scheduled digest when it is due."""
+        """One watcher step: (v10.3) a finished play's recording, then a scheduled digest when it is due."""
+        try:
+            await self.play_tick()
+        except Exception:
+            log.exception("play recording failed (he keeps running)")
         now = self.clock()
         if now < self._retry_at or self._busy.locked():
             return
@@ -790,6 +938,8 @@ class Herald:
             raise RuntimeError(f"first sync failed: {first.message}")
         await self.join_pending_invites()
         await self.ensure_private_room()
+        if self.cfg.stage_room_id:
+            self.plays_record()  # v10.3: a first start watches the plays from now on
         try:
             self.new_count = len((await self.collect_since_point())[0])
         except Exception:

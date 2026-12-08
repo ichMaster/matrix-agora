@@ -4979,10 +4979,15 @@ Design: radio-theatre.md §The recording of a play.
 - His opening and closing in his own voice: the title, the sources and the cast.
 - 0.5 s between lines, 1.5 s at the start of each act.
 - A line that stayed text is voiced at recording time: a line past its speaker's budget, and Лілі's lines in a voice
-  of her own, `LILI_VOICE_ID` (the owner picks it).
+  of her own, `LILI_VOICE_ID` (the owner picks it; since v10.2 Lumi's own voice of her, and her Stage lines go out
+  voiced live — her text is what failed or passed the budget).
 - One `m.audio` «Сцена — <назва>.ogg» to his room alone, then one line: the length, the lines, the acts and the
   mutations.
 - No hidden line in the recording.
+- **Taken at the issues (2026-12-09, AGORA-302…304):** the owner is the audience — his «Стоп» and his words are left
+  out, only the cast and the game master are heard; Hermes records only the plays that end after his first start
+  with v10.3 (the two test runs of 2026-12-08 are not recorded on deploy); the closing signs «Записав Гермес» —
+  «Написав і записав» comes with his own plays in v10.5; his record of the plays is `state/<name>.recordings.json`.
 
 **DoD:**
 - (Manual, owner) After the test play Hermes's room gets its recording: every actor in his or her own voice, Лілі's

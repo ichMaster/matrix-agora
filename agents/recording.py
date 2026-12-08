@@ -12,6 +12,7 @@ sends.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import os
 import re
@@ -369,3 +370,61 @@ def runs_to_record(runs: list[Run], recorded: set[str] | frozenset[str], since_m
     due = [r for r in runs if r.status in ("done", "stopped") and not r.legacy and r.ended_ms is not None
            and r.ended_ms >= since_ms and r.key not in recorded]
     return sorted(due, key=lambda r: (r.ended_ms, r.started_ms, r.play))
+
+
+# --- v10.3: his record of the plays (`state/<name>.recordings.json`) ------------------------------------------------------
+PLAY_TRIES = 3            # a recording that failed this many times is given up
+RECORDED_KEPT = 200       # the newest run keys he keeps
+
+
+@dataclass(frozen=True)
+class PlaysRecord:
+    """`state/<name>.recordings.json` — the herald's record of the plays: since when he watches (`since_ms`, his first
+    start with v10.3: nothing that ended before is recorded), the run keys he recorded or gave up on, and a key's
+    failed tries. Run keys, times and counts — never a text."""
+    since_ms: int
+    recorded: tuple[str, ...] = ()
+    tries: tuple[tuple[str, int], ...] = ()
+
+    def tried(self, key: str) -> int:
+        return next((n for k, n in self.tries if k == key), 0)
+
+
+def load_plays_record(path, now_ms: int) -> tuple[PlaysRecord, bool]:
+    """(his record, whether it is new): a missing file is a new record watching from `now_ms`; a corrupt one too,
+    logged (never a crash, never its content)."""
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return PlaysRecord(int(now_ms)), True
+    except (OSError, ValueError):
+        log.warning("plays record unreadable — watching from now")
+        return PlaysRecord(int(now_ms)), True
+    since = raw.get("since_ms") if isinstance(raw, dict) else None
+    if not isinstance(since, int) or isinstance(since, bool):
+        log.warning("plays record malformed — watching from now")
+        return PlaysRecord(int(now_ms)), True
+    recorded = tuple(k for k in raw.get("recorded") or () if isinstance(k, str) and k)
+    tries = tuple((k, n) for k, n in (raw.get("tries") or {}).items()
+                  if isinstance(k, str) and isinstance(n, int) and not isinstance(n, bool) and n > 0) \
+        if isinstance(raw.get("tries"), dict) else ()
+    return PlaysRecord(since, recorded[-RECORDED_KEPT:], tries), False
+
+
+def save_plays_record(path, record: PlaysRecord) -> None:
+    """Atomically, 0600 (`settings.save_json`)."""
+    from agents.settings import save_json
+    save_json(path, {"since_ms": record.since_ms, "recorded": list(record.recorded[-RECORDED_KEPT:]),
+                     "tries": dict(record.tries)})
+
+
+def mark_recorded(record: PlaysRecord, key: str) -> PlaysRecord:
+    """The run recorded (or given up): its key kept, its tries forgotten."""
+    recorded = (*(k for k in record.recorded if k != key), key)[-RECORDED_KEPT:]
+    return replace(record, recorded=recorded, tries=tuple((k, n) for k, n in record.tries if k != key))
+
+
+def mark_failed(record: PlaysRecord, key: str) -> PlaysRecord:
+    """One more failed try of the run's recording."""
+    n = record.tried(key) + 1
+    return replace(record, tries=(*((k, m) for k, m in record.tries if k != key), (key, n)))

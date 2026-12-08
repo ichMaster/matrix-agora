@@ -448,13 +448,45 @@ joins only the owner's invite into Agora and leaves any other.
   0)». No line voiced at all: «Запис не склався: жодної репліки не вдалося озвучити.»; a failed assembly or upload:
   a short line too. Nothing of the room is kept: the events are read from the homeserver when asked, and only the
   sent file remains.
+- **The recording of a play (v10.3, unasked — ROADMAP §v10.3).** He joined the Stage at the owner's invite (v10.1)
+  and reads it only here: a Stage line is `("ignored", "stage")` in his `route` and `route_audio`, never answered,
+  transcribed or logged line by line. His watcher (`tick`, every minute) first calls `play_tick`: the oldest finished
+  run of `state/plays/` (`runs_to_record` over `finished_runs`, pure — `done` or `stopped`, never a v10.1 `legacy`
+  one, ended at or after his record's `since_ms`, its key not yet recorded). A run of `lines` 0 is marked recorded
+  without a word (`recording: <key> not recorded (no actor spoke)`); a run whose play file is gone or malformed is
+  given up (`recording: <key> given up (no play)`). Otherwise `record_play`, under the busy lock with typing on: the
+  Stage's text and audio events of `[started_ms, ended_ms + 10 s)` (`fetch_events` with the Stage's room — the game
+  master's last line goes out before the run ends, and the 10 s keep a line and its voice together); `plan_play`
+  (pure) keeps the cast's and the game master's (the member with `gm`) alone — the owner is the audience: his
+  «Завіса!» comes before the run, his «Стоп» and his words are left out —, passes each text through `stage_marks` so
+  no hidden line is ever heard (a text of marks alone is nothing), keeps a line in stars (narration, not a purr:
+  `plan_recording`'s `drop_actions` off), has no long-silence pause and puts an `act` piece before the first line of
+  each act from the second on (`run.acts`). The sounds are v5.4's (`_render`, shared with the Agora recording): a
+  voice as it is; a line that stayed text — past the speakers' budget, a voice that failed, Лілі's text — spoken in its
+  speaker's voice (`<NAME>_VOICE_ID`, `LILI_VOICE_ID` hers), his own TTS within `HERMES_TTS_MONTHLY_CHARS`; an act
+  piece is quiet so that `ACT_PAUSE_S` (1.5 s) stands between the act's first line and the line before; his opening
+  and closing in his voice, made in code from the play file and the run — `play_opening` («Радіотеатр Агори. Гермес
+  представляє: «<назва>», за мотивами: <джерела>.», the sources as the works alone, without their «— role» tails and
+  their years), `play_closing` (a stopped run's «Виставу зупинено в другому акті.», then «Грали: Ада — Ганна, …», the
+  room's name and the character's name alone, «Від автора і за всіх інших — Клод.», «Записав Гермес, ваш вісник.»).
+  The parts are uploaded as v5.4's (`_send_parts`) — «Сцена — <назва>.ogg» or «Сцена — <назва> (1 з 2).ogg»
+  (`play_file_name`) — to his room alone, then one line (`play_summary_line`): «Сцена — «<назва>» · 14 хв · 27
+  реплік · актів: 3 · мутацій: 1 (озвучено зараз: 2, пропущено: 0)», with «· зупинено в акті 2» for a stopped run.
+  Nothing on the Stage in the period, or no line voiced: one short line and the run marked recorded. A failed read,
+  assembly or upload is said to nobody and tried again after `RETRY_MS` (10 min); after `PLAY_TRIES` (3) it is given
+  up with «Запис вистави «<назва>» не склався.» (`recording: <key> given up`). His record of the plays is
+  `state/<name>.recordings.json` (§Contracts): `since_ms` — at his first start with v10.3, so nothing that ended before is
+  recorded —, the keys recorded or given up (the newest 200) and a key's tries. Without `STAGE_ROOM_ID` there is no
+  play to record. Nothing of a play is kept but the file he sends.
 - **The key** (`ELEVENLABS_API_KEY`, his own env file) is taken out of the environment at start and never reaches a
   prompt, a log or the state; without it — or without a voice id — he logs `voice off` once and digests in text.
 - **His log** names events only: the private room created, `digest: sent (N messages, M chars, voice | text:
   <reason>)`, `digest: nothing new`, `digest: asked by the owner` (v5.2 «in voice»), `ask: answered (N messages read,
   voice | text: <reason>)`, `hear: transcribed (agora | private, N s audio, M chars)`, `hear: nothing heard`, v5.4
   `recording: asked by the owner (N min)`, `recording: sent (N parts, M min, K lines, J spoken, L left out)`,
-  `recording: nothing in the period` and `recording: the asked period is not valid`, the
+  `recording: nothing in the period` and `recording: the asked period is not valid`, v10.3 `recording: play <key>
+  sent (N parts, M min, K lines, J spoken, L left out)`, `recording: <key> not recorded (no actor spoke)`,
+  `recording: <key> given up` (`(no play)`), `recording: <key> — the Stage could not be read`, the
   guard's drops, `ignored` lines — never a text or a sound.
 
 ## The bridge (v8.1)
@@ -1006,7 +1038,7 @@ adult age in a selfie on fal), switched on in Устина's TOML and never in �
 - The life-story format (header lines, `## YYYY–YYYY · title` chapters; from v5.11 a chapter's `### Події` list, `- YYYY-MM-DD[ HH:MM] · known|surprise · text`, cut out of its body — pinned by `tests/test_life_events.py`; from v5.27 its `### Місця` and `### Ночі на телескопі`, cut out too, and the TOML's `[places]` — pinned by `tests/test_place.py`) and its visibility rule: future chapters, the death date and an event list (a surprise before its date above all) never reach the conversational prompt (pinned by a test).
 - The `state/` files: `<name>.json` (session), `<name>.memory.md`, `<name>.days/YYYY-MM-DD.md` + `.talk.md`, `<name>.weeks/YYYY-MM-DD.md`, `<name>.months/YYYY-MM.md`, `<name>.years/YYYY.md`, `<name>.plans/` (year, month, week and day plans, with hidden mutation tags), `<name>.today.md`, `<name>.usage.jsonl` (its fields), `<name>.lock`, `logs/<name>.log`; v4.2 `<name>.mood.log` (the daily horoscope readings, append-only); v4.3 `<name>.nudge.json` (the last nudge attempt, the day and its count — no texts); v4.4 `<name>.ratelimit.json`; v4.5 `<name>.news.json` (Claude's news attempts, the same shape) and `<name>.sky.json` (the cat's day sky: the day and the looked-up line); v5.10 `<name>.weather.json` (a person's day of Lviv weather for her mood: the day and the line — world data, no room text; pinned by `tests/test_weather.py`); v5.11 `<name>.events/YYYY-MM-DD.md` (her events, append-only: `## HH:MM · kind · source` blocks and hidden markers; pinned by `tests/test_events.py`); v5.11 `<name>.citynews.json` (the day's Lviv items from Zaxid.net: the day, the last fetch and the items' title, link, description and time — public news, no room text; pinned by `tests/test_citynews.py`); v5.1 `<name>.digest.json` (the herald's private room, the last digest's point and time, the day's count — no texts; pinned by `tests/test_digest.py`); v5.17 `<name>.photos/YYYY-MM-DD/HHMMSS.jpg` (the photos she sent in Telegram: file 0600, folders 0700; today's count is the day's cap; pinned by `tests/test_photo_route.py`); v5.18 `<name>.videos/YYYY-MM-DD/HHMMSS.mp4` (the videos she sent in Telegram, her кружечки and clips: file 0600, folders 0700; the day's cap for both is today's count of these or of her ok `video` / `video_note` usage lines, whichever is more — review #1: a video paid for that never went counts too; pinned by `tests/test_video_route.py`); v6.5 `<name>.photos.json` (the owner's `/photos` route of her photos:
 `{"route": "google" | "fal"}`, 0600, atomic, missing or corrupt read as `google` — no text; pinned by
-`tests/test_photos_switch.py`). Files may be absent by capability (a creature has no summary, memories, plans or today block).
+`tests/test_photos_switch.py`); v10.3 `<name>.recordings.json` (the herald's record of the plays he recorded: since when, the run keys, a key's tries — no text; pinned by `tests/test_herald_play.py`). Files may be absent by capability (a creature has no summary, memories, plans or today block).
 - The message filter and allowlist rule (from v5.6 also the person's own private room, the owner only — pinned by `tests/test_private.py`; from v10.1 the Stage per room — from v10.2 `gm` first, for the game master, play or not; `no play`, `not in the cast`, `stage`, and `on stage` in Agora for an actor of the running play, pinned by `tests/test_stage_room.py`) (`{OWNER} ∪` the roster's other members — from v5.1 never a herald — pinned by `tests/test_logic.py` and `tests/test_roster.py`); from v5.2 the audio filter and the transcript rule (`🎙 Ich: …`, a reply to the owner's voice event, read as the owner's message; pinned by `tests/test_transcripts.py`).
 - The human-belief rule's scope (persona agents) and the outgoing guard (`outs_a_persona`), pinned by `tests/test_logic.py`; from v8.1 the `bridge` is a non-persona: her reply the guard drops is never posted and is retracted (pinned by `tests/test_bridge.py`).
 - The bridge's protocol (v8.1, §The bridge): Lumi's agora space API v1 as the bridge speaks it — what is heard, the turn's body (the trigger alone), the statuses that are silence, the retract, what is never posted or kept; from v8.3 (AGORA-273) API v2's initiative — `GET /v1/initiative` (`say` with a URL-safe id that starts with a letter or a digit — code review v8.3 #3 — and a non-empty text, or `none`, every silence status `none`; only `outcome`, `initiative_id`, `text` and `stats` kept) and `POST /v1/initiative/{id}/posted {event_id}` (the id URL-encoded; `(status, stored)`), asked only while `health` reads `"agora"` ≥ 2 — pinned by `tests/test_lumi_contract.py` (the fixture), `tests/test_lumi_api.py` and `tests/test_bridge.py`.
@@ -1065,6 +1097,7 @@ There is no database, and nothing the agents lived is ever deleted: all durable 
 | `state/<name>.thoughts/` | each thought, as it is written (v5.12, a person with `thoughts`) | one file a day, `YYYY-MM-DD.md`, blocks `## HH:MM · news\|reflection · thought\|thought_private · zaxid\|guardian\|private\|agora`, a news thought's `<!-- title: … -->` and `<!-- link: … -->`, then the text — **her thoughts**: 0600 (the folder 0700), `state/` only, appended, never rewritten (`agents/thoughts.py`, pinned by `tests/test_thoughts.py`) |
 | `state/<name>.telegram.json` | every batch of updates polled (v5.7, a person with `telegram`) | `offset` (the next update to fetch, so a restart never answers an update twice), `seen_ms` (the last batch that held updates: an offset more than 6 days stale is dropped, since Telegram then picks the next `update_id` at random — code review #7) — no text, no token, no id; atomic, 0600; a corrupt file starts fresh (`agents/telegram.py`, pinned by `tests/test_telegram.py`) |
 | `state/plays/<play>-<started_ms>.run.json` | Claude's process alone, from v10.2 (`save_run`, atomic, 0600; read by every agent from v10.1, whose `<id>.run.json` still reads) | a play's run, one file per run: `{"play", "status": "running"\|"done"\|"stopped", "act", "acts": [{"n", "ts"}], "mutations": [{"ts", "text"}], "started_ms", "ended_ms", "lines"}` — no line of the room; its key `<play>@<started_ms>`; the newest `running` one is the play that runs now (`plays.running_play`) |
+| `state/<name>.recordings.json` | the herald, at his first start with v10.3 and after each play he records or gives up (an agent with `digest` and a Stage) | `{"since_ms", "recorded": [run keys, the newest 200], "tries": {run key: failed tries}}` — run keys, times and counts, no text; atomic, 0600 (`recording.save_plays_record`); missing or corrupt → watching from now (`load_plays_record`); pinned by `tests/test_herald_play.py` |
 | `state/<name>.lock` | startup (`flock`) | the PID of the running instance |
 | `state/logs/<name>.log` | continuously | rotating log, 1 MB × 3 — no tokens, passwords or texts |
 

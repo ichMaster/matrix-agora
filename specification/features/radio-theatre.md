@@ -112,6 +112,8 @@ Hermes watches `run.json`; at `done` (or `stopped`, with a note) he records the 
 
 No hidden line is in the recording: none was ever sent.
 
+**Built in v10.3** (2026-12-09, AGORA-302…304): the owner is the audience, so his «Стоп» and his words are left out and only the cast and Claude are heard; Hermes records the plays that end after his first start with v10.3, each once (`state/hermes.recordings.json`), a run no actor spoke in never; the closing signs «Записав Гермес, ваш вісник.» until his own plays (v10.5); a failed recording is tried again after 10 minutes, three times at most.
+
 ## The first play, written in advance (v10.4)
 
 The owner, 2026-12-08: «давай зробимо декілька версій зараз в фазі 10 і мета це зробити першу пьєсу спочатку вже прописану наперед і узгоджену мною і по ній подивитись як все працює і потім вже додати функціонал генеруваня сценарія пьєеси». The first play is written before Hermes can write one, to see on it how everything works.
