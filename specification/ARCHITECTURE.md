@@ -627,6 +627,11 @@ field or channel:
 - **She hears the Stage** while she is in the running play's cast: every line the Stage's own filter lets through
   (`Bridge.on_stage_line`), queued for `observe` exactly as Agora's, on the same `agora` channel; never her own line,
   never a turn on an edit. Out of the cast she never hears it (`not in the cast`) and stays in Agora as before.
+  **Across a restart** (v10.2, code review v10.1 #7; pinned by `tests/test_bridge.py`): after the Stage's backfill,
+  while a play of hers runs, the play's lines she missed — since the last line she observed and the run's start,
+  never her own — join the queue once (`Bridge.stage_catch_up`), in the order they were said with Agora's missed
+  lines; outside a play or its cast, nothing. Her container reads the plays folder alone (`../canon/plays`,
+  read-only), so she finds herself in a play's cast.
 - **Her Stage turn** is the Stage's turn rule (§Turn-taking, «The Stage's turns»): its trigger from the Stage's
   timeline (`_line_at(…, stage=True)`), `lumi.turn` as in Agora (`_turn`, the same path as `reply`: the flush first,
   `pass` and every silence status silence, the persona rule's drop and a lost turn retracted), her line posted in the

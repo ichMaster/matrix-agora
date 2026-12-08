@@ -293,6 +293,32 @@ class Bridge(Agent):
             log.info("observe: %d lines of today to catch up on", missed)
         return n
 
+    async def stage_backfill(self, from_token: str) -> None:
+        """The Stage's window as every actor seeds it; then (v10.2, code review v10.1 #7) while a play of hers runs,
+        the play's lines she missed across a restart — since the last line she observed and the run's start, never
+        her own, in their order — on the `agora` channel, as on the Stage."""
+        await super().stage_backfill(from_token)
+        self.stage_catch_up()
+
+    def stage_catch_up(self) -> int:
+        """Queue the running play's Stage lines she never observed (a play of hers alone); how many."""
+        playing = self.play_now()
+        if playing is None or self.cfg.localpart not in playing[1].actors or self.lumi is None:
+            return 0
+        seen = self.state.get("observed") or {}
+        since = seen.get("last_ts_ms") if isinstance(seen.get("last_ts_ms"), int) else 0
+        missed = 0
+        for line in self.stage.since(playing[0].started_ms):
+            if line.speaker == self.cfg.name or line.ts_ms < since or line.event_id == seen.get("last_id"):
+                continue
+            before = len(self.queue)
+            self._queue(line.speaker, line.text, line.event_id, line.ts_ms)
+            missed += len(self.queue) - before
+        if missed:
+            self.queue.sort(key=lambda q: q[1])  # Agora's missed lines and the play's, in the order they were said
+            log.info("observe: %d lines of the play to catch up on", missed)
+        return missed
+
     async def flush(self, force: bool = False) -> bool:
         """Send the queue to `/v1/observe`, at most `BATCH_MAX` lines a call; a failed batch stays whole and is sent
         again after the backoff (`force`: before a turn, once, whatever the backoff)."""

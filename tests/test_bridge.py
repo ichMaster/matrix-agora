@@ -854,3 +854,38 @@ def test_her_initiative_waits_while_a_play_runs():
         play_state(b, "done")
         assert await b.maybe_initiative() is True
     asyncio.run(go())
+
+
+# --- v10.2 (AGORA-299): her catch-up on the Stage across a restart ------------------------------------------------------
+PLAY_LINES = [(OWNER, "Завіса!", -60_000, "$p0"), (ADA, "Соломія тут.", -40_000, "$p1"),
+              (BRUNO, "Де ключ?", -30_000, "$p2"), (LILI, "Я Віра.", -20_000, "$p3"),
+              (ADA, "Віро, ти чула?", -10_000, "$p4"), (BRUNO, "Тихо!", -5_000, "$p5")]
+
+
+def test_after_a_restart_mid_play_she_catches_up_on_the_plays_lines_once_and_in_order():
+    """Code review v10.1 #7: the Stage's lines she missed reach Lumi — since the last she observed and the run's start,
+    never her own, in their order with Agora's missed lines; each once."""
+    b, _ = staged()
+    b.state["observed"] = {"day": "2026-11-16", "count": 3, "last_ts_ms": T0 - 30_000, "last_id": "$p2"}
+    b.client.room_messages = AsyncMock(return_value=SimpleNamespace(
+        chunk=[ev(s, t, T0 + d, eid) for s, t, d, eid in reversed(PLAY_LINES)], end="tok"))
+    b._queue(OWNER, "В Агорі тихо.", "$a1", T0 - 7_000)                     # an Agora line she missed meanwhile
+    asyncio.run(b.stage_backfill("tok"))
+    assert [line["id"] for line, _ in b.queue] == ["$p4", "$a1", "$p5"]              # by the time each was said
+    assert [line["speaker"] for line, _ in b.queue] == ["Ада", "Ich", "Бруно"]
+    assert b.stage_catch_up() == 0                                            # once
+
+
+def test_outside_a_play_or_its_cast_her_stage_catch_up_is_nothing():
+    from tests.test_plays import PLAY
+    b, _ = staged()
+    for s, t, d, eid in PLAY_LINES:
+        b.stage.add(b.names.get(s, s), t, T0 + d, eid)
+    play_state(b, "done")
+    assert b.stage_catch_up() == 0 and b.queue == []
+    play_state(b, "running")
+    (b.plays_canon / "klyuch.md").write_text(PLAY.replace("- lili → Віра, сусідка зверху; імена: віра, віро\n", ""),
+                                             encoding="utf-8")
+    assert b.stage_catch_up() == 0 and b.queue == []
+    (b.plays_canon / "klyuch.md").write_text(PLAY, encoding="utf-8")
+    assert b.stage_catch_up() == 5                                            # the first start: every line but hers
