@@ -678,20 +678,20 @@ class Herald:
         run = due[0]
         if run.lines <= 0:
             log.info("recording: %s not recorded (no actor spoke)", run.key)
-            self._save_plays(mark_recorded(record, run.key))
+            self._save_plays(mark_recorded(record, run.key, run.ended_ms))
             return
         play = load_play(run.play, self.canon_plays, self.plays_dir)
         if play is None:
             log.warning("recording: %s given up (no play)", run.key)
-            self._save_plays(mark_recorded(record, run.key))
+            self._save_plays(mark_recorded(record, run.key, run.ended_ms))
             return
         if await self.record_play(run, play):
-            self._save_plays(mark_recorded(self.plays_record(), run.key))
+            self._save_plays(mark_recorded(self.plays_record(), run.key, run.ended_ms))
             return
         record = mark_failed(self.plays_record(), run.key)
         if record.tried(run.key) >= PLAY_TRIES:
             log.warning("recording: %s given up", run.key)
-            self._save_plays(mark_recorded(record, run.key))
+            self._save_plays(mark_recorded(record, run.key, run.ended_ms))
             await self.send_text(f"Запис вистави «{play.title}» не склався.")
             return
         self._save_plays(record)

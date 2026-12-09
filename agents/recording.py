@@ -380,8 +380,9 @@ RECORDED_KEPT = 200       # the newest run keys he keeps
 @dataclass(frozen=True)
 class PlaysRecord:
     """`state/<name>.recordings.json` — the herald's record of the plays: since when he watches (`since_ms`, his first
-    start with v10.3: nothing that ended before is recorded), the run keys he recorded or gave up on, and a key's
-    failed tries. Run keys, times and counts — never a text."""
+    start with v10.3, then the end of the latest run he recorded or gave up on: nothing that ended before is
+    recorded), the run keys he recorded or gave up on, and a key's failed tries. Run keys, times and counts — never a
+    text."""
     since_ms: int
     recorded: tuple[str, ...] = ()
     tries: tuple[tuple[str, int], ...] = ()
@@ -418,10 +419,14 @@ def save_plays_record(path, record: PlaysRecord) -> None:
                      "tries": dict(record.tries)})
 
 
-def mark_recorded(record: PlaysRecord, key: str) -> PlaysRecord:
-    """The run recorded (or given up): its key kept, its tries forgotten."""
+def mark_recorded(record: PlaysRecord, key: str, ended_ms: int | None = None) -> PlaysRecord:
+    """The run recorded (or given up): its key kept, its tries forgotten, and `since_ms` raised to its end
+    (`ended_ms`; code review v10.3 #1). He takes the oldest due run first and runs end one at a time, by one clock,
+    so no run he has not marked ended before it: a key dropped past `RECORDED_KEPT` is never due again — the keys
+    only tell apart runs that ended at the same moment."""
     recorded = (*(k for k in record.recorded if k != key), key)[-RECORDED_KEPT:]
-    return replace(record, recorded=recorded, tries=tuple((k, n) for k, n in record.tries if k != key))
+    since = max(record.since_ms, int(ended_ms)) if ended_ms is not None else record.since_ms
+    return replace(record, since_ms=since, recorded=recorded, tries=tuple((k, n) for k, n in record.tries if k != key))
 
 
 def mark_failed(record: PlaysRecord, key: str) -> PlaysRecord:

@@ -475,8 +475,10 @@ joins only the owner's invite into Agora and leaves any other.
   Nothing on the Stage in the period, or no line voiced: one short line and the run marked recorded. A failed read,
   assembly or upload is said to nobody and tried again after `RETRY_MS` (10 min); after `PLAY_TRIES` (3) it is given
   up with «Запис вистави «<назва>» не склався.» (`recording: <key> given up`). His record of the plays is
-  `state/<name>.recordings.json` (§Contracts): `since_ms` — at his first start with v10.3, so nothing that ended before is
-  recorded —, the keys recorded or given up (the newest 200) and a key's tries. Without `STAGE_ROOM_ID` there is no
+  `state/<name>.recordings.json` (§Contracts): `since_ms` — at his first start with v10.3, then raised to the end of each
+  run he records or gives up (code review v10.3 #1: he takes the oldest due run first and runs end one at a time, so
+  nothing he has not marked ended before it, and a key dropped past the newest 200 is never due again) —, the keys
+  recorded or given up (the newest 200, telling apart runs that ended at the same moment) and a key's tries. Without `STAGE_ROOM_ID` there is no
   play to record. Nothing of a play is kept but the file he sends.
 - **The key** (`ELEVENLABS_API_KEY`, his own env file) is taken out of the environment at start and never reaches a
   prompt, a log or the state; without it — or without a voice id — he logs `voice off` once and digests in text.
@@ -1097,7 +1099,7 @@ There is no database, and nothing the agents lived is ever deleted: all durable 
 | `state/<name>.thoughts/` | each thought, as it is written (v5.12, a person with `thoughts`) | one file a day, `YYYY-MM-DD.md`, blocks `## HH:MM · news\|reflection · thought\|thought_private · zaxid\|guardian\|private\|agora`, a news thought's `<!-- title: … -->` and `<!-- link: … -->`, then the text — **her thoughts**: 0600 (the folder 0700), `state/` only, appended, never rewritten (`agents/thoughts.py`, pinned by `tests/test_thoughts.py`) |
 | `state/<name>.telegram.json` | every batch of updates polled (v5.7, a person with `telegram`) | `offset` (the next update to fetch, so a restart never answers an update twice), `seen_ms` (the last batch that held updates: an offset more than 6 days stale is dropped, since Telegram then picks the next `update_id` at random — code review #7) — no text, no token, no id; atomic, 0600; a corrupt file starts fresh (`agents/telegram.py`, pinned by `tests/test_telegram.py`) |
 | `state/plays/<play>-<started_ms>.run.json` | Claude's process alone, from v10.2 (`save_run`, atomic, 0600; read by every agent from v10.1, whose `<id>.run.json` still reads) | a play's run, one file per run: `{"play", "status": "running"\|"done"\|"stopped", "act", "acts": [{"n", "ts"}], "mutations": [{"ts", "text"}], "started_ms", "ended_ms", "lines"}` — no line of the room; its key `<play>@<started_ms>`; the newest `running` one is the play that runs now (`plays.running_play`) |
-| `state/<name>.recordings.json` | the herald, at his first start with v10.3 and after each play he records or gives up (an agent with `digest` and a Stage) | `{"since_ms", "recorded": [run keys, the newest 200], "tries": {run key: failed tries}}` — run keys, times and counts, no text; atomic, 0600 (`recording.save_plays_record`); missing or corrupt → watching from now (`load_plays_record`); pinned by `tests/test_herald_play.py` |
+| `state/<name>.recordings.json` | the herald, at his first start with v10.3 and after each play he records or gives up (an agent with `digest` and a Stage) | `{"since_ms", "recorded": [run keys, the newest 200], "tries": {run key: failed tries}}` — `since_ms` his first start, then the end of the latest run he recorded or gave up on (`mark_recorded`); run keys, times and counts, no text; atomic, 0600 (`recording.save_plays_record`); missing or corrupt → watching from now (`load_plays_record`); pinned by `tests/test_herald_play.py` |
 | `state/<name>.lock` | startup (`flock`) | the PID of the running instance |
 | `state/logs/<name>.log` | continuously | rotating log, 1 MB × 3 — no tokens, passwords or texts |
 

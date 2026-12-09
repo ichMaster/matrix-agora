@@ -1,5 +1,5 @@
 """v10.3 — Hermes records a play: the finished run found, the Stage's events read, the recording sent to his room
-alone; his record of the plays (`state/<name>.plays.json`). nio, the TTS, the download, the decode and the assembly are
+alone; his record of the plays (`state/<name>.recordings.json`). nio, the TTS, the download, the decode and the assembly are
 mocked; the clock is injected; made-up plays and lines only — never the canon's."""
 
 import asyncio
@@ -350,6 +350,31 @@ def test_his_record_is_private_and_holds_keys_and_counts_alone(tmp_path):
     assert json.loads(path.read_text()) == {"since_ms": 5, "recorded": ["a@1"], "tries": {"b@2": 1}}
     assert load_plays_record(path, 99) == (record, False)
     assert rec.mark_recorded(record, "b@2").tries == ()
+
+
+def test_past_the_kept_keys_no_old_run_is_ever_due_again(monkeypatch):
+    """Code review v10.3 #1: the oldest key dropped past `RECORDED_KEPT` — his watermark, raised to each marked run's
+    end, keeps its run from being due again."""
+    monkeypatch.setattr(rec, "RECORDED_KEPT", 2)
+    runs = [Run("p", "done", 1, 10 * i, 10 * i + 5, 3) for i in (1, 2, 3)]
+    record = PlaysRecord(0)
+    for run in runs:
+        assert rec.runs_to_record(runs, set(record.recorded), record.since_ms)[0] == run
+        record = rec.mark_recorded(record, run.key, run.ended_ms)
+    assert record.recorded == ("p@20", "p@30") and record.since_ms == 35
+    assert rec.runs_to_record(runs, set(record.recorded), record.since_ms) == []
+    assert rec.mark_recorded(PlaysRecord(50), "p@10", 15).since_ms == 50      # never lowered
+
+
+def test_hermes_records_each_play_once_past_the_kept_keys(tmp_path, monkeypatch):
+    monkeypatch.setattr(rec, "RECORDED_KEPT", 2)
+    runs = [finished(tmp_path, started=T + i, ended=T + 120_000 + i) for i in range(3)]
+    h, client, _ = make(tmp_path, monkeypatch, stage=stage_lines(), record=PlaysRecord(ms(19)))
+    for _ in range(6):
+        asyncio.run(h.tick())
+    assert len(client.uploads) == 3
+    saved = json.loads((tmp_path / "hermes.recordings.json").read_text())
+    assert saved["recorded"] == [runs[1].key, runs[2].key] and saved["since_ms"] == runs[2].ended_ms
 
 
 def test_a_missing_or_corrupt_record_watches_from_now(tmp_path):
