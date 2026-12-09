@@ -32,6 +32,7 @@ def test_the_plays_line_holds_its_title_place_and_own_role_alone():
     section = stage_section(PLAY_, "ada")
     assert "«Ключ від горища»" in section and "Замарстинів" in section
     assert "ти граєш роль: Соломія, бібліотекарка, що все помічає" in section
+    assert "коротко — одне речення, щонайбільше два" in section                  # v10.3.1: a short line
     assert all(s not in section for s in SECRETS)
     assert stage_section(PLAY_, "mia") is None                                    # not in the cast
     assert not any(w in section.lower() for w in ("модель", "бот", "штучн", "асистент"))

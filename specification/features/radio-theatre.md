@@ -13,7 +13,7 @@ The members of Agora perform audio plays together, and Hermes records each play 
 | Who | Role in a play | What they do |
 |---|---|---|
 | **Hermes** | playwright and recordist | asked in his private room, writes the play: one public-domain classic as the backbone, mutated with elements of one or two others, adapted to the cast, in 5–7 acts from the setup to the resolution; the owner approves it; after the play he records it |
-| **Claude** | game master and narrator | holds the play's skeleton, listens to the Stage, narrates the scenery, plays the minor characters, steers the talk back to the plot or **mutates the plot** when the actors play something better than planned |
+| **Claude** | game master and narrator | holds the play's skeleton, listens to the Stage, narrates the scenery as the voice in the background (v10.3.1: no role, no minor characters, never a name), brings in the acts' events, or **mutates the plot** when the actors play something better than planned |
 | **Ada, Bruno, Леон, Мія, Ірма, Кіра, Устина, Лілі** | actors | each gets only a character — no lines, no secrets, no solution — and improvises; who speaks next comes from the usual turn rules |
 | **Ich** | audience | starts and stops the play in the Stage; plays no character (the owner, 2026-12-08: «тільки глядач») |
 
@@ -101,11 +101,19 @@ In the Stage Claude has his own turn mode, `gm` (*proposed name*): never chosen 
 - **The ending.** The resolution, then «КІНЕЦЬ»; also when the cap is reached, or when the owner says «Стоп» in the Stage (status `stopped`).
 - **The subscription.** A play costs about one call per 4 actor lines: ~35 calls for 120 lines, ~260 for 960 of `CLAUDE_MODEL` (Opus) on the Max subscription. The rate-limit breaker of v4.4 applies: when it trips, the play ends with a short line from code («Вистава переривається.») and `stopped`.
 
+**Changed in v10.3.1** (the owner, 2026-12-09, after the test play):
+1. Claude is the voice in the background alone. He has no role and plays no minor characters: `## Епізодичні` is no longer in the play file, and the trigger `minor` is gone.
+2. He never names anyone and never hands the word on («Віро, вам слово»). His narration is answered by the next actor in order, always, never by a roll.
+3. The plot must move. Each act lists its events, «Має статися, по черзі: …», and he brings them in one by one as what happens around the actors, the next one when the talk circles.
+4. Every character carries its actor's own name (Ада plays Ада): no new names.
+5. An actor's line is one short sentence, two at most, and so is his narration («і репліки коротші і кількість реплік менша»).
+6. The test play «Останній трамвай» was cut to about five minutes — 15 actor lines at most over its three acts, from 28 — and given events that move its plot.
+
 ## The recording of a play (v10.3)
 
 Hermes watches `run.json`; at `done` (or `stopped`, with a note) he records the play — the v5.4 pipeline over the Stage's events of the play's period:
 
-- the opening in his voice: «Радіотеатр Агори. Гермес представляє: „<назва>“, за мотивами <джерела>.»; the closing names the cast: «Грали: Бруно — отець Тарас, … Від автора і за всіх інших — Клод. Написав і записав Гермес, ваш вісник.»;
+- the opening in his voice: «Радіотеатр Агори. Гермес представляє: „<назва>“, за мотивами <джерела>.»; the closing names the cast: «Грали: Бруно — отець Тарас, … Від автора — Клод. Написав і записав Гермес, ваш вісник.»;
 - 0.5 s between lines, 1.5 s at the start of each act (the «АКТ» times from `run.json`);
 - Лілі's lines, posted as text, voiced with `LILI_VOICE_ID`;
 - one `m.audio` file «Сцена — <назва>.ogg» to his private room, then one line of text: the length, lines, acts and number of mutations.
@@ -125,7 +133,7 @@ The owner, 2026-12-08: «давай зробимо декілька версій
 
 ## The play file
 
-The first plays are written in advance by Claude Code with the owner (v10.4), Hermes's from v10.5; a pure parser reads it (`agents/plays.py`: `parse_play`, `actor_card`, `stage_names`). Only Claude's prompt ever holds `## Ядро` and `## Акти`; an actor's prompt holds only its own line of `## Персонажі` (pinned by a test, like "the agents never know their future").
+(v10.3.1: the example below predates the owner's rules of 2026-12-09 — a character now carries its actor's own name, there is no `## Епізодичні`, and each act lists its events.) The first plays are written in advance by Claude Code with the owner (v10.4), Hermes's from v10.5; a pure parser reads it (`agents/plays.py`: `parse_play`, `actor_card`, `stage_names`). Only Claude's prompt ever holds `## Ядро` and `## Акти`; an actor's prompt holds only its own line of `## Персонажі` (pinned by a test, like "the agents never know their future").
 
 ```markdown
 # Свисток на Личакові
@@ -246,7 +254,7 @@ The three new personas, first proposed as this version's first phase, shipped as
 3. **The Agora pause** during a play: decided — yes (the owner, 2026-12-08).
 4. **The owner in a play:** decided — only the audience (the owner, 2026-12-08: «тільки глядач»).
 5. **Where the recording goes:** decided — Hermes's room alone (the owner, 2026-12-08: «в кінмату Грмеса»).
-6. **Claude's voice for minor characters:** decided — his own voice for now, a second voice later (the owner, 2026-12-08).
+6. **Claude's voice for minor characters:** decided — his own voice for now, a second voice later (the owner, 2026-12-08); superseded on 2026-12-09 — he plays no character at all, the voice in the background alone (v10.3.1).
 7. **The cap and the acts:** the cap decided, 120 lines for each actor, `PLAY_ACTOR_LINES` (the owner, 2026-12-08: «так зміни на 120 реплік», «120 реплік на кожного актора»); 5–7 acts?
 8. **The newcomers:** closed — Леон, Мія and Ірма shipped with their canons, life stories and voices as v5.5.
 9. **The game master's mode and Claude outside a play:** `gm` is only the code's name for how Claude takes the word on the Stage: the turn rules never choose him, and the code calls him on its triggers. The owner never sees it. Decided — outside a play Claude stays silent on the Stage and talks in Agora as before (the owner, 2026-12-08: «так, згоден»).
