@@ -460,11 +460,13 @@ joins only the owner's invite into Agora and leaves any other.
   (pure) keeps the cast's and the game master's (the member with `gm`) alone — the owner is the audience: his
   «Завіса!» comes before the run, his «Стоп» and his words are left out —, passes each text through `stage_marks` so
   no hidden line is ever heard (a text of marks alone is nothing), keeps a line in stars (narration, not a purr:
-  `plan_recording`'s `drop_actions` off), has no long-silence pause and puts an `act` piece before the first line of
-  each act from the second on (`run.acts`). The sounds are v5.4's (`_render`, shared with the Agora recording): a
+  `plan_recording`'s `drop_actions` off), has no long-silence pause and puts an `act` piece at each act's start from
+  the second on (`run.acts`): before the game master's line that moved it, when his last line before the act's time
+  is within `ACT_MARK_MS` (30 s) of it — his narration of the new scene goes out before the act is written (code
+  review v10.3 #2) —, otherwise before the act's first line (an act moved by code after his PASS). The sounds are v5.4's (`_render`, shared with the Agora recording): a
   voice as it is; a line that stayed text — past the speakers' budget, a voice that failed, Лілі's text — spoken in its
   speaker's voice (`<NAME>_VOICE_ID`, `LILI_VOICE_ID` hers), his own TTS within `HERMES_TTS_MONTHLY_CHARS`; an act
-  piece is quiet so that `ACT_PAUSE_S` (1.5 s) stands between the act's first line and the line before; his opening
+  piece is quiet so that `ACT_PAUSE_S` (1.5 s) stands between the act's opening and the line before; his opening
   and closing in his voice, made in code from the play file and the run — `play_opening` («Радіотеатр Агори. Гермес
   представляє: «<назва>», за мотивами: <джерела>.», the sources as the works alone, without their «— role» tails and
   their years), `play_closing` (a stopped run's «Виставу зупинено в другому акті.», then «Грали: Ада — Ганна, …», the

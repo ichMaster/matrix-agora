@@ -273,6 +273,26 @@ def test_a_plays_plan_holds_the_cast_and_the_game_master_with_a_pause_at_each_ac
     assert all("АКТ" not in p.text and "Браво" not in p.text for p in plan)
 
 
+def test_an_acts_pause_goes_before_his_narration_that_opened_it():
+    """Code review v10.3 #2: his scene-change line, with «АКТ 2», goes out before the act's time is written — the
+    pause goes before it; after a PASS, or his last line long before, before the act's first line as before."""
+    t = ms(19, 20)
+    run = made_up_run(acts=((1, t), (2, t + 40_000), (3, t + 100_000)), started=t, ended=t + 120_000)
+    events = [
+        voice(ADA, t + 10_000), text(ADA, "Квитки.", t + 10_500),
+        voice(CLAUDE, t + 38_000), text(CLAUDE, "Ніч минає, депо.\nАКТ 2", t + 38_500),   # act 2 written at +40 s
+        voice(MIA, t + 50_000), text(MIA, "Де ми?", t + 50_500),
+        voice(CLAUDE, t + 60_000), text(CLAUDE, "Соню, озирнись.", t + 60_500),           # 40 s before act 3
+        voice(ADA, t + 105_000), text(ADA, "Кінцева.", t + 105_500),
+    ]
+    plan = rec.plan_play(events, {ADA, MIA}, CLAUDE, run)
+    assert [(p.kind, p.speaker, p.ts - t) for p in plan] == [
+        ("audio", ADA, 10_000), ("act", "", 38_000), ("audio", CLAUDE, 38_000), ("audio", MIA, 50_000),
+        ("audio", CLAUDE, 60_000), ("act", "", 105_000), ("audio", ADA, 105_000)]
+    passed = rec.plan_play(events[:2] + events[4:6], {ADA, MIA}, CLAUDE, run)        # a budget call that was a PASS
+    assert [p.kind for p in passed] == ["audio", "act", "audio"] and passed[1].ts == t + 50_000
+
+
 def test_a_hidden_line_never_reaches_a_plays_plan():
     t = ms(19, 20)
     run = made_up_run(started=t, ended=t + 60_000, acts=((1, t),))

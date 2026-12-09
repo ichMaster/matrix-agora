@@ -265,6 +265,7 @@ async def assemble(sounds: list[tuple[bytes, bool]], max_s: float = PART_MAX_S) 
 # --- v10.3: the recording of a play -----------------------------------------------------------------------------------
 ACT_PAUSE_S = 1.5         # the quiet before an act's first line (acts 2 and on), in place of `PAUSE_S`
 END_GRACE_MS = 10_000     # the period read runs this much past the run's end: a line and its voice stay together
+ACT_MARK_MS = 30_000      # the game master's line that moved an act went out at most this long before the act's time
 PLAY_CLOSING = "Записав Гермес, ваш вісник."  # v10.5's own plays: «Написав і записав»
 # «в другому акті» — the locative of an act's number, for the stopped note
 ACTS_LOC = ["першому", "другому", "третьому", "четвертому", "п'ятому", "шостому", "сьомому", "восьмому", "дев'ятому",
@@ -311,7 +312,10 @@ def plan_play(events: list[Event], cast: set[str], gm: str, run: Run, end_grace_
     """The Stage's events (oldest first) as a play's pieces: the cast's (user ids) and the game master's in
     `[started_ms, ended_ms + end_grace_ms)` — the owner, the audience, and anyone else left out —, through
     `plan_recording` with no long-silence pause and a line in stars kept; a hidden line never (`stage_marks`: a text
-    of marks alone is nothing); an `act` piece before the first line of each act from the second on (`run.acts`)."""
+    of marks alone is nothing); an `act` piece at each act's start from the second on (`run.acts`): before the game
+    master's line that moved it — his narration of the new scene goes out before the act's time is written (code
+    review v10.3 #2) —, or before the act's first line when his last line before it is not within `ACT_MARK_MS`
+    (an act moved by code after a PASS, or by someone else's line)."""
     speaking = set(cast) | {gm}
     end = (run.ended_ms if run.ended_ms is not None else run.started_ms) + end_grace_ms
     kept: list[Event] = []
@@ -327,14 +331,15 @@ def plan_play(events: list[Event], cast: set[str], gm: str, run: Run, end_grace_
             e = replace(e, caption=stage_marks(e.caption)[0] or None)
         kept.append(e)
     pieces = plan_recording(kept, "", speaking, gap_ms=sys.maxsize, drop_actions=False)
-    starts = sorted(ts for n, ts in run.acts if n >= 2)
+    breaks: set[int] = set()
+    for start in sorted(ts for n, ts in run.acts if n >= 2):
+        j = next((k for k, p in enumerate(pieces) if p.ts >= start), len(pieces))
+        if j > 0 and pieces[j - 1].speaker == gm and start - pieces[j - 1].ts <= ACT_MARK_MS:
+            j -= 1  # his narration that opens the act
+        breaks.add(j)
     out: list[Piece] = []
-    for piece in pieces:
-        moved = False
-        while starts and piece.ts >= starts[0]:
-            starts.pop(0)
-            moved = True
-        if moved and out:
+    for i, piece in enumerate(pieces):
+        if i in breaks and out:
             out.append(Piece("act", ts=piece.ts))
         out.append(piece)
     return out
