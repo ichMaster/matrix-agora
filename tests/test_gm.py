@@ -33,7 +33,7 @@ from tests.test_play_memory import NoteLLM
 from tests.test_plays import PLAY
 from tests.test_stage_room import make_agent
 
-PLAY_ = parse_play(PLAY, "klyuch")  # ada → Соломія, bruno → Остап, lili → Віра; minors: листоноша, сусід знизу
+PLAY_ = parse_play(PLAY, "klyuch")  # ada → Соломія, bruno → Остап, lili → Віра
 
 
 # --- the run state: one file per run, one writer ---------------------------------------------------------------------
@@ -213,12 +213,12 @@ def test_each_trigger_on_its_own_input():
     assert due([("Ich", 0, "Завіса!")], last_call_ms=None) == "opening"
     assert due(FIVE[:3], actor_lines=1) == "cap"                                       # 1 line × 3 actors
     assert due([("Ich", 10, "Клоде, що далі?")]) == "named"
-    assert due([("Ада", 10, "Ось іде листоноша.")]) == "minor"
+    assert due([("Ада", 10, "Ось іде листоноша.")]) is None                           # v10.3.1: no minor characters
     assert due(FIVE, every_n=9) == "budget"
     assert due([("Ада", 10, "Раз."), ("Бруно", 20, "Два.")], every_n=2) == "every"
     assert due([("Ада", 10, "Раз.")], now_ms=15_010) == "silence"
     assert due([("Ада", 10, "Раз.")], now_ms=15_009) is None
-    assert set(GM_REASONS) == {"opening", "cap", "named", "minor", "budget", "every", "silence", "stalled"}
+    assert set(GM_REASONS) == {"opening", "cap", "named", "budget", "every", "silence", "stalled"}
 
 
 def test_the_triggers_go_in_their_order():
@@ -226,7 +226,7 @@ def test_the_triggers_go_in_their_order():
     assert due(lines, last_call_ms=None) == "opening"
     assert due(lines, actor_lines=1) == "cap"
     assert due(lines) == "named"
-    assert due(lines[:3]) == "minor"
+    assert due(lines[:3], every_n=3) == "every"
     assert due(FIVE, every_n=5) == "budget"
 
 
@@ -248,7 +248,8 @@ def test_a_line_calls_him_once():
     assert due([("Ада", 10, "Раз.")], last_call_ms=10_000, now_ms=24_999) is None       # silence from his call
 
 
-def test_a_minor_named_with_an_actor_passes_the_word_to_the_actor_and_the_audience_never_counts():
+def test_a_character_named_by_an_actor_calls_him_never_and_the_audience_never_counts():
+    """v10.3.1 (the owner): he plays no one — a name in an actor's line is the actors' turn alone."""
     assert due([("Ада", 10, "Остапе, листоноша прийшов!")]) is None
     assert due([("Ich", 10, "Листоноша!"), ("Ich", 20, "Раз."), ("Ich", 30, "Два.")], every_n=2) is None
     assert due([("Клод", 10, "Входить листоноша.")]) is None                            # his own line

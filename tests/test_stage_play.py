@@ -41,7 +41,6 @@ PLAY = "\n".join([
     "# Октет у під'їзді", "Джерела: вигадане", "Місце: Львів, Личаків, грудень", "Статус: approved", "",
     "## Ядро", "Таємниця октету: годинник зупинили навмисно.", "",
     "## Персонажі", *(f"- {lp} → {name}, {CARD}; імена: {forms}" for lp, (name, forms) in ROLES.items()), "",
-    "## Епізодичні", "Клод: двірник", "",
     "## Акти", "### 1. Зупинений годинник · 8–12", "Мета: годинник.", "### 2. Розгадка · 8–12", "Мета: розгадка.", "",
 ])
 SECRETS = ("Октет у під'їзді", "Таємниця октету", "годинник зупинили", CARD, "Ярин", "Мирон", "Христ")
@@ -249,11 +248,11 @@ def test_a_hand_written_play_runs_through_all_eight_actors_to_its_cap(theatre, c
 # --- v10.2 (AGORA-300): the play under the game master ---------------------------------------------------------------
 CAST_LINE = "Дійові особи і виконавці: " + "; ".join(
     f"{ROLES[lp][0]} — {ROSTER[lp].name}" for lp in ACTORS) + "."
-OPENING = f"Сходи скриплять, і світло блимає. {VOCATIVE['ada']}, що там?\nАКТ 1"
-MINOR = f"Двірник: «Хто тут шумить серед ночі?» {VOCATIVE['ustyna']}, це ви?"
-BUDGET = f"Двірник кашлянув і пішов. {VOCATIVE['bruno']}, відчиніть.\nАКТ 2\nМУТАЦІЯ: годинник завела сусідка"
+# v10.3.1 (the owner): his lines name no one — the next actor by rank answers each
+OPENING = "Сходи скриплять, і світло блимає.\nАКТ 1"
+BUDGET = "Десь унизу грюкнули двері, і годинник на сходах зупинився.\nАКТ 2\nМУТАЦІЯ: годинник завела сусідка"
 END = "Годинник пішов, і всі розходяться по домівках.\nКІНЕЦЬ"
-SAID = ("Сходи скриплять", "Двірник", "двірник", "Годинник пішов", "годинник завела", "Хто тут шумить")
+SAID = ("Сходи скриплять", "грюкнули двері", "двірник", "Годинник пішов", "годинник завела")
 
 
 class GMScript:
@@ -279,7 +278,7 @@ def staged(tmp_path):
     t = Theatre(tmp_path, gm=True)
     gm = t.members["claude"]
     gm.gm_every_n, gm.gm_silence_s = 4, 15
-    gm.responder = GMScript({"opening": [OPENING], "minor": [MINOR], "budget": [BUDGET, "PASS"],
+    gm.responder = GMScript({"opening": [OPENING], "budget": [BUDGET, "PASS"],
                              "every": ["PASS"], "named": ["PASS"], "cap": [END]})
     return t
 
@@ -318,10 +317,8 @@ def test_a_play_runs_under_the_game_master_from_the_curtain_to_its_end(staged, c
             text = f"Репліка {step}: десь кашляє двірник." if step == 2 else f"Репліка {step}: а ти, {VOCATIVE[nxt]}?"
             eid = await t.answer(lp, eid, text)
             if step == 2:
-                assert t.chosen(eid) == []                            # a minor character: his to play
+                assert len(t.chosen(eid)) == 1                        # v10.3.1: no minor character — the next actor
             eid = await t.gm_says(eid)
-            if step == 2:
-                assert t.bodies[eid] == MINOR
             if step == 5:                                             # the audience names him on the Stage: PASS
                 assert t.chosen(await t.say(STAGE, OWNER, "Клоде, що там далі?")) == []
                 assert await t.gm_says(eid) == eid
@@ -336,7 +333,8 @@ def test_a_play_runs_under_the_game_master_from_the_curtain_to_its_end(staged, c
         assert by_name >= 12
         reasons = gm.responder.reasons
         assert reasons[0] == "opening" and reasons[-1] == "cap"
-        assert {"minor", "named", "every", "budget"} <= set(reasons) and reasons.count("budget") == 1
+        assert {"named", "every", "budget"} <= set(reasons) and reasons.count("budget") == 1
+        assert "minor" not in reasons
         assert t.bodies[eid] == END.split("\n")[0]                     # his resolution, the play's last line
         run = t.runs()[f"octet-{start}.run.json"]
         assert (run.status, run.act, run.lines) == ("done", 2, 24)

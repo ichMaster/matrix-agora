@@ -4833,7 +4833,8 @@ generating the issues.
   - Кіра plays at night in Chile too; the owner is only the audience («тільки глядач»); the recording goes to Hermes's
     room alone;
   - the actors are not told the sources; Agora pauses while a play runs; Claude voices the minor characters in his own
-    voice; the companions do not write first during a play; outside a play Claude is silent on the Stage and talks in
+    voice (superseded 2026-12-09, v10.3.1: he plays no one — the voice in the background, never a name; a character
+    carries its actor's own name); the companions do not write first during a play; outside a play Claude is silent on the Stage and talks in
     Agora as before («так, згоден»).
 - **Before Applications.** Until 2026-12-08 the Theatre came after Applications, and the Stage was to be a second room
   of the Agora application. It now comes first, so the Stage is built in today's model, a second room of the Agora

@@ -223,7 +223,7 @@ def made_up_play(sources="А. Автор, «Перша історія» (1890) �
             Role("mia", "Соня", "студентка", ("соня", "соню")),
             Role("lili", "Віра", "пасажирка", ("віра", "віро")))
     acts = (Act(1, "Зупинка", 2, 4, ""), Act(2, "Чутки", 2, 4, ""), Act(3, "Вогні", 2, 4, ""))
-    return Play("2026-12-09-test", "Нічний рейс", sources, "Львів", "approved", "ядро", cast, ("диспетчер",), acts)
+    return Play("2026-12-09-test", "Нічний рейс", sources, "Львів", "approved", "ядро", cast, acts)
 
 
 def made_up_run(status="done", act=3, acts=((1, 0), (2, 0), (3, 0)), started=None, ended=None, mutations=()):

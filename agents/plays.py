@@ -13,12 +13,12 @@ A play file is Markdown (radio-theatre.md §The play file):
     ## Персонажі
     - <localpart> → <Name>, <description>; імена: <a>, <b>, <c>
 
-    ## Епізодичні
-    Клод: <a minor character>, <another> (<a note>)
-
     ## Акти
     ### 1. <title> · 6–8
     Мета: … Має статися: …
+
+v10.3.1 (the owner, 2026-12-09): no `## Епізодичні` — the game master plays no one, he is the voice in the background
+alone; a character carries its actor's own name (the room's), checked for the canon's plays.
 
 Only Claude's prompt (v10.2) ever holds `## Ядро` and `## Акти`; an actor's holds its own card alone (`actor_card`).
 The plays written in advance live in the private canon (`agents/canon/plays/<id>.md`), Hermes's in `state/plays/` from
@@ -50,9 +50,7 @@ _FIELD_RE = re.compile(r"^(Джерела|Місце|Статус):\s*(.*?)\s*$"
 _SECTION_RE = re.compile(r"^##\s+(.+?)\s*$")
 _ROLE_RE = re.compile(r"^[-*]\s*([a-z][a-z0-9_.-]*)\s*(?:→|->)\s*(.+?)\s*;\s*імена\s*:\s*(.*?)\s*$")
 _ACT_RE = re.compile(r"^###\s+(\d+)\.\s*(.+?)\s*·\s*(\d+)\s*[–-]\s*(\d+)\s*$")
-_MINORS_RE = re.compile(r"^(?:Клод|Claude)\s*:\s*(.*?)\s*$", re.IGNORECASE)
-_NOTE_RE = re.compile(r"\s*\([^)]*\)")
-SECTIONS = ("Ядро", "Персонажі", "Епізодичні", "Акти")
+SECTIONS = ("Ядро", "Персонажі", "Акти")  # v10.3.1: no `## Епізодичні` — an unknown section
 REQUIRED = ("Ядро", "Персонажі", "Акти")
 
 # v10.1 (AGORA-292) — a play is remembered as a play, never as a fact of life
@@ -97,7 +95,6 @@ class Play:
     status: str
     core: str
     cast: tuple[Role, ...]
-    minors: tuple[str, ...]     # Claude's minor characters, lower-case, their notes cut
     acts: tuple[Act, ...]
 
     def role(self, localpart: str) -> Role | None:
@@ -177,10 +174,6 @@ def parse_play(text: str, play_id: str = "") -> Play:
         cast.append(Role(localpart, name.strip(), description.strip(), _forms(names)))
     if not cast:
         raise PlayError("no actor")
-    minors: list[str] = []
-    for line in sections["Епізодичні"]:
-        if m := _MINORS_RE.match(line.strip()):
-            minors += [n for n in _forms(_NOTE_RE.sub("", m.group(1)))]
     heads: list[tuple[int, str, int, int, list[str]]] = []
     for line in sections["Акти"]:
         if line.startswith("###"):
@@ -199,7 +192,7 @@ def parse_play(text: str, play_id: str = "") -> Play:
         raise PlayError("no act")
     acts = tuple(Act(n, t, low, high, "\n".join(body).strip()) for n, t, low, high, body in heads)
     return Play(play_id, title, fields.get("Джерела", ""), fields.get("Місце", ""), status,
-                "\n".join(sections["Ядро"]).strip(), tuple(cast), tuple(dict.fromkeys(minors)), acts)
+                "\n".join(sections["Ядро"]).strip(), tuple(cast), acts)
 
 
 def actor_card(play: Play, localpart: str) -> str | None:
@@ -257,16 +250,14 @@ def play_summary_request(name: str, canon: str, play: Play, localpart: str, line
 
 def play_text(play: Play, names: dict[str, str]) -> str:
     """v10.2 — the play whole, as the game master's prompt holds it: the title, the sources, the place, the core, the
-    cast with who plays whom (`names`: localpart → the name the room knows), his minor characters and the acts with
-    their budgets and goals. Never in an actor's prompt."""
-    cast = "\n".join(f"- {r.card} — грає {names.get(r.localpart, r.localpart)} (звертання: {', '.join(r.names)})"
-                     for r in play.cast)
+    cast with who plays whom (`names`: localpart → the name the room knows) and the acts with their budgets, goals and
+    events. Never in an actor's prompt. v10.3.1: no minor characters, no name forms — he names no one."""
+    cast = "\n".join(f"- {r.card} — грає {names.get(r.localpart, r.localpart)}" for r in play.cast)
     acts = "\n".join(f"Акт {a.n}. {a.title} — {a.low}–{a.high} реплік учасників.\n{a.body}".rstrip()
                      for a in play.acts)
     parts = [f"«{play.title}»", f"Джерела: {play.sources}" if play.sources else "",
              f"Місце: {play.place}" if play.place else "", f"Ядро (знаєш лише ти):\n{play.core}",
-             f"Персонажі:\n{cast}", f"Епізодичні персонажі (їх граєш ти): {', '.join(play.minors)}" if play.minors
-             else "Епізодичних персонажів немає.", f"Акти:\n{acts}"]
+             f"Персонажі:\n{cast}", f"Акти:\n{acts}"]
     return "\n\n".join(p for p in parts if p)
 
 
@@ -277,7 +268,7 @@ def play_cap(play: Play, actor_lines: int) -> int:
 
 def check_play(play: Play, actor_lines: int) -> list[str]:
     """The play's problems, none when it is fine to run: every actor a part (a description and name forms), no name
-    form shared by two actors or with a minor character, the acts numbered in order, the act budgets within the cap."""
+    form shared by two actors, the acts numbered in order, the act budgets within the cap."""
     problems: list[str] = []
     owner: dict[str, str] = {}
     for role in play.cast:
@@ -289,8 +280,6 @@ def check_play(play: Play, actor_lines: int) -> list[str]:
             if form in owner and owner[form] != role.localpart:
                 problems.append(f"a name form of two actors: {owner[form]}, {role.localpart}")
             owner.setdefault(form, role.localpart)
-            if form in play.minors:
-                problems.append(f"{role.localpart}: a name form of a minor character too")
     if [a.n for a in play.acts] != list(range(1, len(play.acts) + 1)):
         problems.append("the acts are not numbered 1, 2, 3, …")
     planned = sum(a.high for a in play.acts)

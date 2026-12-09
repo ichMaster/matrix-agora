@@ -30,9 +30,6 @@ PLAY = """# Ключ від горища
 - bruno → Остап, 40, двірник; імена: остап, остапе, пане остапе
 - lili → Віра, сусідка зверху; імена: віра, віро
 
-## Епізодичні
-Клод: листоноша, сусід знизу (у спогадах)
-
 ## Акти
 ### 1. Пропажа · 3–5
 Мета: ключа немає. Має статися: сварка.
@@ -47,7 +44,6 @@ def test_the_play_file_is_read_whole():
     assert play.sources.startswith("вигадане") and play.place.startswith("Львів")
     assert play.actors == ("ada", "bruno", "lili")
     assert play.role("bruno").name == "Остап" and play.role("bruno").description == "40, двірник"
-    assert play.minors == ("листоноша", "сусід знизу")
     assert [(a.n, a.title, a.low, a.high) for a in play.acts] == [(1, "Пропажа", 3, 5), (2, "Слід", 4, 6)]
     assert play.acts[0].body.startswith("Мета: ключа немає")
     assert "пилюка на рукаві" in play.core
@@ -64,7 +60,9 @@ def test_the_play_file_is_read_whole():
     (lambda t: t.replace("- bruno → Остап", "- ada → Остап"), "two roles"),
     (lambda t: t.replace("### 1. Пропажа · 3–5", "### Пропажа"), "act heading"),
     (lambda t: t.replace("· 3–5", "· 5–3"), "backwards"),
-    (lambda t: t.replace("## Епізодичні", "## Таємниці"), "unknown section"),
+    (lambda t: t.replace("## Акти", "## Таємниці\nщось\n\n## Акти"), "unknown section"),
+    # v10.3.1 (the owner): the game master plays no one — a minor characters' section is no longer the format's
+    (lambda t: t.replace("## Акти", "## Епізодичні\nКлод: листоноша\n\n## Акти"), "unknown section"),
 ])
 def test_a_malformed_file_is_refused_with_its_reason(change, reason):
     with pytest.raises(PlayError, match=reason):
@@ -111,11 +109,6 @@ def test_the_problems_are_named():
     assert any("over the play's cap of 3" in p for p in problems)
 
 
-def test_a_role_named_like_a_minor_character_is_a_problem():
-    play = parse_play(PLAY.replace("імена: віра, віро", "імена: віра, листоноша"))
-    assert any("minor character" in p for p in check_play(play, 120))
-
-
 def _run(folder, play_id, status, started_ms):
     (folder / f"{play_id}.run.json").write_text(json.dumps(
         {"play": play_id, "status": status, "act": 1, "acts": [], "mutations": [], "started_ms": started_ms,
@@ -160,7 +153,7 @@ def test_a_malformed_running_play_is_no_play_and_logs_only_its_id(tmp_path, capl
 
 
 @pytest.mark.parametrize("change,secret", [
-    (lambda t: t.replace("## Епізодичні", "## Таємна вежа"), "Таємна вежа"),
+    (lambda t: t.replace("## Акти", "## Таємна вежа\nщось\n\n## Акти"), "Таємна вежа"),
     (lambda t: t.replace("Статус: approved", "Статус: шепіт"), "шепіт"),
 ])
 def test_a_malformed_plays_reason_in_the_log_holds_none_of_its_text(tmp_path, caplog, change, secret):

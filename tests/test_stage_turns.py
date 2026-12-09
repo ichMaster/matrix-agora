@@ -15,7 +15,7 @@ from tests.test_plays import PLAY
 from tests.test_stage_room import CFG, OWNER, line, make_agent, run_play
 
 ROSTER = load_roster("agora")  # the real room: Ада, Бруно, Лілі are the made-up play's actors
-PLAY_ = parse_play(PLAY, "klyuch")  # ada → Соломія, bruno → Остап, lili → Віра; Клод: листоноша, сусід знизу
+PLAY_ = parse_play(PLAY, "klyuch")  # ada → Соломія, bruno → Остап, lili → Віра
 CAST = ("ada", "bruno", "lili")
 ADA, BRUNO, LILI, MIA, CLAUDE = (ROSTER[k] for k in ("ada", "bruno", "lili", "mia", "claude"))
 KW = {"actor_lines": 120, "reply_p": 0.8, "reply_delay_s": 4.0}
@@ -73,15 +73,15 @@ def test_every_line_chooses_exactly_one_actor_never_its_sender_the_same_on_every
             assert len(got) == 1 and got[0] != sender.localpart
 
 
-def test_a_minor_characters_name_chooses_no_actor():
-    assert chosen(BRUNO.user_id, "Листоноша вже біля дверей.") == []
-    assert decide("ada", BRUNO.user_id, "Листоноша вже біля дверей.").reason == "minor-character"
+def test_no_name_in_an_actors_line_is_a_minor_characters_any_more():
+    """v10.3.1 (the owner): the game master plays no one — an actor's line naming no actor passes the word by rank."""
+    assert len(chosen(BRUNO.user_id, "Листоноша вже біля дверей.")) == 1
     assert chosen(BRUNO.user_id, "Листоноша приніс лист, Соломіє.") == ["ada"]  # a named actor still answers
 
 
 def test_the_game_masters_cast_line_chooses_no_actor_and_his_narration_passes_the_word():
-    """v10.2 (AGORA-296): the opening's cast line names every character — it chooses nobody; his narration that names
-    a minor character alone still passes the word by rank (the minor rule holds for an actor's line alone)."""
+    """v10.2 (AGORA-296): the opening's cast line names every character — it chooses nobody; his narration passes the
+    word by rank, and (v10.3.1: he names no one) the next actor always answers it — never the `PLAY_REPLY_P` roll."""
     cast = "Дійові особи і виконавці: Соломія — Ада; Остап — Бруно; Віра — Лілі."
     assert chosen(CLAUDE.user_id, cast) == []
     assert {decide(lp, CLAUDE.user_id, cast).reason for lp in CAST} == {"cast-line"}
@@ -89,7 +89,11 @@ def test_the_game_masters_cast_line_chooses_no_actor_and_his_narration_passes_th
     narration = "Листоноша стукає у двері."
     assert len(chosen(CLAUDE.user_id, narration)) == 1                          # the word passes, to one actor
     assert chosen(CLAUDE.user_id, "Листоноша стукає. Остапе, відчини.") == ["bruno"]
-    assert chosen(BRUNO.user_id, narration) == []                               # an actor's: his to play
+    for r in (0.0, 0.5, 0.99):                                                  # his line: answered whatever the roll
+        assert len(chosen(CLAUDE.user_id, narration, r=r)) == 1
+        assert {decide(lp, CLAUDE.user_id, narration, r=r).reason for lp in CAST} <= {"next-on-stage",
+                                                                                      "not-next-speaker"}
+    assert chosen(BRUNO.user_id, narration, r=0.99) == []                       # an actor's unnamed line still rolls
 
 
 def test_there_is_no_wave_limit_on_the_stage():

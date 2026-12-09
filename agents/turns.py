@@ -278,15 +278,12 @@ def stage_lines(timeline: list[Entry], member: Member) -> int:
 def stage_order(event_id: str, sender_id: str, text: str, cast: list[Member], play: Play) -> tuple[list[str], set[str]]:
     """R2 on the Stage: the cast but the sender in the order the turn goes — the actors whose characters the line names
     first, else those it names by their own names, each group by `rank`; then the rest by `rank`. With the localparts
-    the line named. An actor's line that names no actor but a minor character (`## Епізодичні`) has no order: the game
-    master plays it (v10.2) — his own narration naming one still passes the word."""
+    the line named. (v10.3.1: no minor characters — the game master plays no one.)"""
     names = stage_names(play)
     others = [m for m in cast if m.user_id != sender_id]
     by_role = [m for m in others if _names_any(text, names.get(m.localpart, ()))]
     by_own = [m for m in others if mentions(text, m.name_forms, m.user_id)]
     first = by_role or by_own
-    if not first and len(others) < len(cast) and _names_any(text, play.minors):
-        return [], set()
     called = {m.localpart for m in first}
     return rank(event_id, first) + rank(event_id, [m for m in others if m.localpart not in called]), called
 
@@ -310,8 +307,8 @@ def decide_stage_reply(
     Stage's own timeline since the run's start, the line itself included. Only the cast speaks there; the owner is
     only the audience (R1 never runs); R2 chooses the one next actor (`stage_order`); no wave limit; an actor at
     `actor_lines` of its own lines passes the turn to the next in order, and at the play's cap (that × the cast) no
-    actor speaks; a named actor always answers, an unnamed one rolls `reply_p`. Agora's `decide_reply` is
-    untouched."""
+    actor speaks; a named actor always answers, an unnamed one rolls `reply_p` — but the game master's line (v10.3.1:
+    he names no one) is always answered by the next actor in order. Agora's `decide_reply` is untouched."""
     def delay() -> float:
         return 1.0 + rng() * max(reply_delay_s - 1.0, 0.0)
 
@@ -322,13 +319,14 @@ def decide_stage_reply(
         return ReplyDecision(False, reason="audience")
     if sender == me.user_id:
         return ReplyDecision(False, reason="own-message")
-    if text.startswith(CAST_PREFIX) and any(m.user_id == sender and m.can("gm") for m in roster.values()):
+    from_gm = any(m.user_id == sender and m.can("gm") for m in roster.values())
+    if from_gm and text.startswith(CAST_PREFIX):
         return ReplyDecision(False, reason="cast-line")  # v10.2: the opening names the cast — it chooses no actor
     if sum(stage_lines(stage_timeline, m) for m in cast) >= play_cap(play, actor_lines):
         return ReplyDecision(False, reason="play-cap")
     order, called = stage_order(event_id, sender, text, cast, play)
     if not order:
-        return ReplyDecision(False, reason="minor-character")
+        return ReplyDecision(False, reason="not-next-speaker")  # a cast of the sender alone
     by_lp = {m.localpart: m for m in cast}
     free = [lp for lp in order if stage_lines(stage_timeline, by_lp[lp]) < actor_lines]
     if not free or free[0] != me.localpart:
@@ -336,7 +334,7 @@ def decide_stage_reply(
         passed = (stage_lines(stage_timeline, me) >= actor_lines
                   and (not free or order.index(me.localpart) < order.index(free[0])))
         return ReplyDecision(False, reason="actor-cap" if passed else "not-next-speaker")
-    if me.localpart not in called and rng() >= reply_p:
+    if me.localpart not in called and not from_gm and rng() >= reply_p:
         return ReplyDecision(False, reason="probability")
     return ReplyDecision(True, delay(), "named-on-stage" if me.localpart in called else "next-on-stage")
 
@@ -351,15 +349,9 @@ def off_stage(roster: Mapping[str, Member], cast: Iterable[str]) -> dict[str, Me
 
 
 # --- v10.2: the game master's turn ---------------------------------------------------------------------------------
-GM_REASONS = ("opening", "cap", "named", "minor", "budget", "every", "silence",
+GM_REASONS = ("opening", "cap", "named", "budget", "every", "silence",
               "stalled")  # code review v10.2 #2: no call — the play is over, `stopped`
 GM_QUIET_MAX = 3  # his calls with no actor line since, before a silent Stage is a stalled play
-
-
-def names_actor(text: str, cast: list[Member], play: Play) -> bool:
-    """The line names an actor of the cast — by its character's name forms or by its own (as `stage_order`)."""
-    roles = stage_names(play)
-    return any(_names_any(text, roles.get(m.localpart, ())) or mentions(text, m.name_forms, m.user_id) for m in cast)
 
 
 def gm_due(
@@ -381,9 +373,8 @@ def gm_due(
     """v10.2 — why the game master is called now, or None. `lines` are the Stage's `(speaker, ts_ms, text)` since the
     run's start; `last_call_ms` is when his last call of this run began (None: none yet). Never while his reply is on
     its way. Then, in order: `opening` (no call yet: he opens the play), `cap` (the play's cap is reached), `named` (the
-    owner's last line names him), `minor` (an actor's last line names a minor character and no actor), `budget` (the
-    current act's line budget `high` is spent), `every` (`every_n` actor lines without him), `silence` (`silence_s`
-    of silence since the Stage's last line and his last call). A line triggers him once: only a line newer than his
+    owner's last line names him), `budget` (the current act's line budget `high` is spent), `every` (`every_n` actor
+    lines without him), `silence` (`silence_s` of silence since the Stage's last line and his last call). A line triggers him once: only a line newer than his
     last call counts. Code review v10.2 #2: `quiet_calls` are his calls since the last actor line — where `silence`
     would call him a `GM_QUIET_MAX`th time more, the play is `stalled` (nobody answers: it ends, no call)."""
     if pending:
@@ -401,9 +392,6 @@ def gm_due(
     owners = [ln for ln in lines if ln[0] == owner_name]
     if owners and newer(owners[-1]) and mentions(owners[-1][2], gm.name_forms, gm.user_id):
         return "named"
-    if acted and newer(acted[-1]) and _names_any(acted[-1][2], play.minors) \
-            and not names_actor(acted[-1][2], cast, play):
-        return "minor"
     act = next((a for a in play.acts if a.n == run.act), None)
     in_act = [ln for ln in acted if ln[1] > run.act_started_ms]
     if act is not None and act.high > 0 and len(in_act) >= act.high and newer(in_act[act.high - 1]):

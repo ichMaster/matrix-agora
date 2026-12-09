@@ -63,9 +63,10 @@ def test_his_prompt_holds_his_brief_the_play_whole_his_run_and_why_he_is_called(
     prompt = gm_instruction(GM_BRIEF, PLAY_, run, NAMES, "budget", 4, 9, 360)
     assert prompt.startswith(GM_BRIEF) and prompt.endswith(GM_WHY["budget"])
     for whole in ("«Ключ від горища»", "вигадане оповідання", "Замарстинів", "Ключ украв сусід знизу",
-                  "Соломія, бібліотекарка, що все помічає — грає Ада", "листоноша, сусід знизу",
-                  "Акт 1. Пропажа — 3–5", "Має статися: пилюка"):
+                  "Соломія, бібліотекарка, що все помічає — грає Ада", "Акт 1. Пропажа — 3–5",
+                  "Має статися: пилюка"):
         assert whole in prompt
+    assert "звертання" not in prompt and "Епізодичн" not in prompt          # v10.3.1: he names no one, plays no one
     assert "Зараз акт 1 з 2: «Пропажа», сказано 4 з 3–5" in prompt and "сказано 9" in prompt and "360" in prompt
     assert "- Ключ узяв листоноша." in prompt
     assert play_text(PLAY_, NAMES) in prompt
@@ -73,29 +74,36 @@ def test_his_prompt_holds_his_brief_the_play_whole_his_run_and_why_he_is_called(
 
 def test_his_brief_offers_one_move_and_never_says_what_a_member_is():
     personas = [m for m in load_roster("agora").values() if m.type == "persona"]
-    for move in ("PASS", "оповідь", "подія", "епізодичний персонаж", "АКТ N", "МУТАЦІЯ:", "КІНЕЦЬ",
-                 "будова актів лишається", "ніщо не суперечить"):
+    for move in ("PASS", "оповідь", "подія акту", "АКТ N", "МУТАЦІЯ:", "КІНЕЦЬ", "будова актів лишається",
+                 "ніщо не суперечить"):
         assert move in GM_BRIEF
+    # v10.3.1 (the owner, 2026-12-09): the voice in the background — no role, no name, the word never handed on, the
+    # plot moved by the act's events
+    for rule in ("голос за кадром", "У тебе немає ролі", "ніколи не називаєш нікого на ім'я", "не передаєш слова",
+                 "Сюжет мусить рухатися", "вводь їх по черзі"):
+        assert rule in GM_BRIEF
+    assert "епізодичн" not in GM_BRIEF.lower() and not any("епізодичн" in why.lower() for why in GM_WHY.values())
+    assert "назви персонажа" not in GM_WHY["opening"] and "без імен" in GM_WHY["opening"]
     low = GM_BRIEF.lower()
     assert not any(w in low for w in ("модел", "бот", "штучн", "асистент", "нейро", "актор"))
     assert not outs_a_persona(GM_BRIEF, personas, on_stage=True)
     assert outs_a_persona("Ти ж бот, Соломіє.", personas, on_stage=True)                 # the rest of the list holds
     assert not outs_a_persona("Остапе, ти ж головний персонаж.", personas, on_stage=True)  # a character is the play's
     assert outs_a_persona("Остапе, ти ж головний персонаж.", personas)                    # …on the Stage alone
-    assert set(GM_WHY) == {"opening", "cap", "named", "minor", "budget", "every", "silence"}                       # `stalled`: no call
+    assert set(GM_WHY) == {"opening", "cap", "named", "budget", "every", "silence"}                       # `stalled`: no call
 
 
 # --- the call --------------------------------------------------------------------------------------------------------
 def test_the_opening_is_one_call_of_kind_gm_and_its_hidden_line_is_never_sent(gm, caplog):
     now = [1500]
     opened(gm, now)
-    gm.responder = Script("Сутеніє на Замарстинові.\nСоломіє, ви тут?\nАКТ 1")
+    gm.responder = Script("Сутеніє на Замарстинові.\nДесь грюкають двері.\nАКТ 1")
     with caplog.at_level(logging.INFO):
         assert tick(gm) == "opening"
     turn = gm.responder.turns[0]
     assert turn.kind == "gm" and turn.lines == [("Ich", "Завіса!")]
     assert "Ключ украв сусід знизу" in turn.instruction and GM_WHY["opening"] in turn.instruction
-    assert bodies(gm) == ["Сутеніє на Замарстинові.\nСоломіє, ви тут?"]
+    assert bodies(gm) == ["Сутеніє на Замарстинові.\nДесь грюкають двері."]
     assert runs(gm)["klyuch-1000.run.json"].act == 1
     assert tick(gm) is None                                                     # once: never opened again
     assert all(s not in caplog.text for s in (*SECRETS, "Сутеніє", "Замарстин"))
@@ -169,12 +177,13 @@ def test_one_call_at_a_time_and_a_line_calls_him_once(gm):
 def test_an_actors_line_calls_him_at_once(gm):
     now = [1500]
     opened(gm, now)
-    gm.responder = Script("Сутеніє.", "Листоноша: «Вам лист!»")
+    gm.gm_every_n = 1
+    gm.responder = Script("Сутеніє.", "У двері хтось стукає.")
     tick(gm)
     now[0] = 2000
     hear(gm, ("!stage", "@ada:agora.lan", "Ось іде листоноша.", "$a1", 2000))  # no watcher: the line itself
-    assert [t.instruction.endswith(GM_WHY["minor"]) for t in gm.responder.turns] == [False, True]
-    assert bodies(gm)[-1] == "Листоноша: «Вам лист!»"
+    assert [t.instruction.endswith(GM_WHY["every"]) for t in gm.responder.turns] == [False, True]
+    assert bodies(gm)[-1] == "У двері хтось стукає."
 
 
 def test_at_the_cap_his_call_closes_the_play(gm, caplog):
