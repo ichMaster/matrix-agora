@@ -163,6 +163,14 @@ def test_the_cast_line_names_each_character_and_its_actor_in_the_casts_order():
     assert line.startswith("Дійові особи і виконавці:")
 
 
+def test_a_character_with_its_actors_own_name_is_said_by_its_description():
+    """v10.3.1 (the owner, 2026-12-09: «Не треба нових імен»): Ада plays Ада — the cast line gives her part, never
+    «Ада — Ада»; a character of another name is said as before."""
+    own = parse_play(PLAY.replace("- ada → Соломія", "- ada → Ада").replace("- lili → Віра", "- lili → лілі"), "k")
+    line = cast_line(own, {"ada": "Ада", "bruno": "Бруно", "lili": "Лілі"})
+    assert line == (f"{CAST_PREFIX} Ада — бібліотекарка, що все помічає; Остап — Бруно; лілі — сусідка зверху.")
+
+
 # --- the latest approved play ---------------------------------------------------------------------------------------
 def _play(folder, play_id, text, mtime_s):
     path = folder / f"{play_id}.md"

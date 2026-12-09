@@ -485,10 +485,18 @@ def is_stop(text: str) -> bool:
     return _only(text, STOP_WORDS)
 
 
+def own_name(role: Role, names: dict[str, str]) -> bool:
+    """v10.3.1 (the owner, 2026-12-09: «Не треба нових імен»): the character carries its actor's own name — the one
+    the room knows (`names`: localpart → it), case aside."""
+    return role.name.casefold() == names.get(role.localpart, "").casefold()
+
+
 def cast_line(play: Play, names: dict[str, str]) -> str:
     """The opening names the cast openly, in its order — so Лілі learns her character from the room: «Дійові особи і
-    виконавці: Соломія — Ада; Остап — Бруно.» `names`: localpart → the name the room knows."""
-    parts = [f"{r.name} — {names.get(r.localpart, r.localpart)}" for r in play.cast]
+    виконавці: Соломія — Ада; Остап — Бруно.» `names`: localpart → the name the room knows. A character with its
+    actor's own name (v10.3.1) is said by its description: «Ада — учителька музики на пенсії; …»."""
+    parts = [f"{r.name} — {r.description}" if own_name(r, names) and r.description
+             else f"{r.name} — {names.get(r.localpart, r.localpart)}" for r in play.cast]
     return f"{CAST_PREFIX} {'; '.join(parts)}."
 
 

@@ -242,11 +242,21 @@ def test_the_plays_opening_names_the_title_and_the_works_alone():
 
 def test_the_plays_closing_names_the_cast_the_game_master_and_a_stop():
     done = rec.play_closing(made_up_play(), NAMES, "Клод", made_up_run())
-    assert done == ("Грали: Ада — Ганна, Мія — Соня, Лілі — Віра. Від автора і за всіх інших — Клод. "
+    assert done == ("Грали: Ада — Ганна, Мія — Соня, Лілі — Віра. Від автора — Клод. "
                     "Записав Гермес, ваш вісник.")
     stopped = rec.play_closing(made_up_play(), NAMES, "Клод", made_up_run(status="stopped", act=2))
     assert stopped.startswith("Виставу зупинено в другому акті. Грали: Ада — Ганна")
     assert "кондукторка" not in done and "ядро" not in done          # the character's name alone, never the core
+
+
+def test_a_cast_of_their_own_names_is_named_once_in_the_closing():
+    """v10.3.1 (the owner): Ада plays Ада — «Грали: Ада, Мія, …», never «Ада — Ада»; Claude is the narrator alone."""
+    from dataclasses import replace
+    play = made_up_play()
+    own = replace(play, cast=tuple(replace(r, name=NAMES[r.localpart]) if r.localpart != "lili" else r
+                                   for r in play.cast))
+    assert rec.play_closing(own, NAMES, "Клод", made_up_run()) == (
+        "Грали: Ада, Мія, Лілі — Віра. Від автора — Клод. Записав Гермес, ваш вісник.")
 
 
 def test_a_plays_plan_holds_the_cast_and_the_game_master_with_a_pause_at_each_act():

@@ -220,7 +220,7 @@ def test_each_line_in_its_speakers_voice_his_words_around_them_and_the_acts_paus
                                           "А. Автор, «Перша історія»; Б. Інший, «Друга історія»."))
     assert said[1] == (VOICES["LILI"], f"Я до кінцевої. {SECRET}")        # Лілі's text, in her voice
     assert said[2][0] == VOICES["HERMES"] and said[2][1].startswith("Грали: Ада — Ганна, Мія — Соня, Лілі — Віра.")
-    assert "Від автора і за всіх інших — Клод." in said[2][1]
+    assert "Від автора — Клод." in said[2][1]
     assert not any("Браво" in t or "Завіса" in t for _, t in said)        # the audience is never heard
     pieces = [pcm for pcm, _ in sounds[0]]
     pause = rec.act_silence()

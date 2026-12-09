@@ -22,7 +22,7 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from agents.plays import Play, Run, stage_marks
+from agents.plays import Play, Run, own_name, stage_marks
 from agents.voice import RATE, encode_opus
 from agents.world import MONTHS_GEN, WEEKDAYS
 
@@ -297,13 +297,16 @@ def play_opening(play: Play) -> str:
 
 def play_closing(play: Play, names: dict[str, str], gm_name: str, run: Run) -> str:
     """His closing, in his voice: a stopped run's note, then the cast — «Грали: Ада — Ганна, …» (`names`: localpart →
-    the name the room knows; the character's name alone), the game master for everyone else, and his signature."""
+    the name the room knows; the character's name alone; v10.3.1: a character with its actor's own name is the actor's
+    name alone, «Грали: Ада, Бруно, …»), the game master as the narrator («Від автора — Клод.»), and his signature."""
     parts = []
     if run.status == "stopped":
         where = ACTS_LOC[run.act - 1] if 1 <= run.act <= len(ACTS_LOC) else str(run.act)
         parts.append(f"Виставу зупинено в {where} акті.")
-    parts.append("Грали: " + ", ".join(f"{names.get(r.localpart, r.localpart)} — {r.name}" for r in play.cast) + ".")
-    parts.append(f"Від автора і за всіх інших — {gm_name}.")
+    parts.append("Грали: " + ", ".join(names.get(r.localpart, r.localpart) if own_name(r, names)  # v10.3.1: «Ада»
+                                       else f"{names.get(r.localpart, r.localpart)} — {r.name}" for r in play.cast)
+                 + ".")
+    parts.append(f"Від автора — {gm_name}.")  # v10.3.1: the narrator alone — he plays no one
     parts.append(PLAY_CLOSING)
     return " ".join(parts)
 

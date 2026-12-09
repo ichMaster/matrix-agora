@@ -20,7 +20,7 @@ from agents.agent import Agent
 from agents.bridge import Bridge
 from agents.config import AgentConfig
 from agents.logic import GM_WHY
-from agents.plays import CANON_PLAYS, check_play, load_run, parse_play
+from agents.plays import CANON_PLAYS, check_play, load_run, own_name, parse_play
 from agents.responder import Reply
 from agents.roster import TYPES, load_roster
 from tests.fake_lumi import BASE, EP, TOKEN, FakeLumi
@@ -373,7 +373,8 @@ def test_a_play_runs_under_the_game_master_from_the_curtain_to_its_end(staged, c
 @pytest.mark.canon
 def test_the_plays_in_the_private_canon_parse_and_fit():
     """The test play for the owner's live check (AGORA-300), and any play beside it: approved, parsed, no problem at
-    `PLAY_ACTOR_LINES`' default, every actor a member who plays on the Stage. Only ids and counts in a failure."""
+    `PLAY_ACTOR_LINES`' default, every actor a member who plays on the Stage, (v10.3.1) every character with its
+    actor's own name. Only ids and localparts in a failure."""
     files = sorted(CANON_PLAYS.glob("*.md"))
     plays = [parse_play(p.read_text(encoding="utf-8"), p.stem) for p in files]
     assert any(play.status == "approved" for play in plays)
@@ -382,3 +383,6 @@ def test_the_plays_in_the_private_canon_parse_and_fit():
         unfit = [lp for lp in play.actors if lp not in ROSTER or ROSTER[lp].type in ("creature", "herald")
                  or ROSTER[lp].can("gm")]
         assert unfit == [], play.id
+        # v10.3.1 (the owner, 2026-12-09: «Не треба нових імен»): every character carries its actor's own name
+        names = {lp: ROSTER[lp].name for lp in play.actors}
+        assert [r.localpart for r in play.cast if not own_name(r, names)] == [], play.id
