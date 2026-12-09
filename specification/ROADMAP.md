@@ -106,8 +106,8 @@ deferred backlog items in the code-review docs, new simulations) needs new phase
 | v9.1 | When it was: a time on every memory and every plan (Кіра and Устина) | ✅ completed | `v9.1.0` (2026-11-18) |
 | v9.2 | Her checklist: what she plans herself, and what is done (Кіра and Устина) | ✅ completed | `v9.2.0` (2026-11-19) |
 | v10.1 | The Stage: a second room and its eight actors | ✅ completed | `v10.1.0` (2026-12-08) |
-| v10.2 | Claude the game master: a play from «Завіса!» to «КІНЕЦЬ» | ⏳ planned | — |
-| v10.3 | The recording of a play | ⏳ planned | — |
+| v10.2 | Claude the game master: a play from «Завіса!» to «КІНЕЦЬ» | ✅ completed | `v10.2.0` (2026-12-08) |
+| v10.3 | The recording of a play | ✅ completed | `v10.3.0` (2026-12-09) |
 | v10.4 | The first play: written in advance and agreed by the owner | ⏳ planned | — |
 | v10.5 | Hermes the playwright | ⏳ planned | — |
 | v11.1 | The moment and the day: her state and her voice (Кіра and Устина) | ⏳ planned | — |
@@ -4811,7 +4811,7 @@ one stays, and code counts a slip.
 
 ## v10 — Theatre: plays on the Stage
 
-**Status:** 🔄 in progress — v10.1 and v10.2 released (`v10.1.0`, `v10.2.0`, 2026-12-08).
+**Status:** 🔄 in progress — v10.1 and v10.2 released (`v10.1.0`, `v10.2.0`, 2026-12-08), v10.3 released (`v10.3.0`, 2026-12-09).
 
 The owner, 2026-10-25: the radio theatre is v7 (v9 since 2026-10-26: Лілі v6, Applications v7, Кіра's inner life v8, the Theatre v9; from 2026-11-05 Кіра's inner life v6, Лілі v7, Applications v8; v8 later that day, once Кіра's inner life moved to the end: Лілі v6, Applications v7, the Theatre v8, Кіра's inner life v9; v9 again on 2026-11-07, after a second companion became v6; v10 on 2026-11-10, after every agent moved to Claude as v7; v11 on 2026-11-17, after the companions' inner life moved to v9; v12 on 2026-11-18, after time and her plans became v9; v10 on 2026-12-08, before the companions' inner life and Applications, the owner: «перенеси версію 12 перед 10»). The members of Agora perform audio plays together in a second room,
 the Stage, and Hermes records each play into one file. The design is in the draft
@@ -4967,7 +4967,7 @@ Design: radio-theatre.md §Claude the game master.
 
 ### v10.3 — The recording of a play
 
-**Status:** ⏳ planned.
+**Status:** ✅ completed — released `v10.3.0` on 2026-12-09 (AGORA-302…304). Deployed first for the owner's live test as `sha-62cdaf9`: «Останній трамвай» played on the Stage and Hermes sent «Сцена — Останній трамвай.ogg» to his room (1 part, 12 min, 45 lines, his opening and closing the only lines spoken, 0 left out) — «все працює, запис прийшов». The review (`v10.3-code-review.md`) fixed three findings: the record's `since_ms` a watermark at the latest marked run's end, so no old play is recorded again past 200 kept keys; an act's pause before the game master's narration that opened the act; an error in a recording a counted try. Two LOW findings stay in the backlog.
 
 **Goal:** after a play Hermes records it into one audio file in his own room.
 
