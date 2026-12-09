@@ -286,6 +286,34 @@ def test_a_failed_read_is_tried_again_after_ten_minutes_and_given_up_after_three
     assert any(f"recording: {run.key} given up" in r.getMessage() for r in caplog.records)
 
 
+def test_an_error_in_a_recording_is_a_failed_try_never_a_loop(tmp_path, monkeypatch, caplog):
+    """Code review v10.3 #3: an exception raised in `record_play` counts as a try — never one a minute."""
+    caplog.set_level(logging.INFO)
+    run = finished(tmp_path)
+    now = [ms(21)]
+    h, client, _ = make(tmp_path, monkeypatch, stage=stage_lines(), record=PlaysRecord(ms(19)),
+                        clock=lambda: now[0])
+    calls = []
+
+    async def boom(run_, play):
+        calls.append(run_.key)
+        raise RuntimeError("unexpected")
+
+    h.record_play = boom
+    asyncio.run(h.tick())
+    assert h.plays_record().tried(run.key) == 1
+    for _ in range(5):                                                       # the next minutes: nothing
+        now[0] += 60_000
+        asyncio.run(h.tick())
+    assert len(calls) == 1
+    for _ in range(2):
+        now[0] += herald_mod.RETRY_MS
+        asyncio.run(h.tick())
+    assert len(calls) == 3 and run.key in h.plays_record().recorded
+    assert private(client) == [{"msgtype": "m.text", "body": "Запис вистави «Нічний рейс» не склався."}]
+    assert any(f"recording: {run.key} failed" in r.getMessage() for r in caplog.records)
+
+
 def test_a_failed_upload_is_tried_again_and_then_sent(tmp_path, monkeypatch):
     run = finished(tmp_path)
     now = [ms(21)]

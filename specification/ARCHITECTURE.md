@@ -475,7 +475,8 @@ joins only the owner's invite into Agora and leaves any other.
   (`play_file_name`) — to his room alone, then one line (`play_summary_line`): «Сцена — «<назва>» · 14 хв · 27
   реплік · актів: 3 · мутацій: 1 (озвучено зараз: 2, пропущено: 0)», with «· зупинено в акті 2» for a stopped run.
   Nothing on the Stage in the period, or no line voiced: one short line and the run marked recorded. A failed read,
-  assembly or upload is said to nobody and tried again after `RETRY_MS` (10 min); after `PLAY_TRIES` (3) it is given
+  assembly or upload — or an error raised in the recording (code review v10.3 #3, `recording: <key> failed`) — is
+  said to nobody and tried again after `RETRY_MS` (10 min); after `PLAY_TRIES` (3) it is given
   up with «Запис вистави «<назва>» не склався.» (`recording: <key> given up`). His record of the plays is
   `state/<name>.recordings.json` (§Contracts): `since_ms` — at his first start with v10.3, then raised to the end of each
   run he records or gives up (code review v10.3 #1: he takes the oldest due run first and runs end one at a time, so

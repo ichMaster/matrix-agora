@@ -667,8 +667,8 @@ class Herald:
 
     async def play_tick(self) -> None:
         """One watcher step for the plays: the oldest finished run not yet recorded — a run no actor spoke in, or one
-        whose play is gone, marked without a recording; a failed recording tried again after `RETRY_MS`, given up
-        after `PLAY_TRIES`."""
+        whose play is gone, marked without a recording; a failed recording — an error raised in it too — tried again
+        after `RETRY_MS`, given up after `PLAY_TRIES`."""
         if not self.cfg.stage_room_id or self.clock() < self._play_retry_at or self._busy.locked():
             return
         record = self.plays_record()
@@ -685,7 +685,12 @@ class Herald:
             log.warning("recording: %s given up (no play)", run.key)
             self._save_plays(mark_recorded(record, run.key, run.ended_ms))
             return
-        if await self.record_play(run, play):
+        try:
+            ok = await self.record_play(run, play)
+        except Exception:  # code review v10.3 #3: an error is a failed try — retried in 10 min, given up after 3
+            log.exception("recording: %s failed", run.key)
+            ok = False
+        if ok:
             self._save_plays(mark_recorded(self.plays_record(), run.key, run.ended_ms))
             return
         record = mark_failed(self.plays_record(), run.key)
