@@ -1,3 +1,30 @@
+Version 10.3.0 (2026-12-09)
+---------------------------
+- The recording of a play (phase v10.3, AGORA-302…304): after a play
+  ends (done or stopped), Hermes records it unasked into one audio file
+  in his own room, «Сцена — <назва>.ogg» (parts «(1 з 2)» past an hour),
+  then one line: the minutes, the lines, the acts, the mutations, and
+  for a stopped run the act it stopped in. His opening in his voice
+  names the title and the works it is based on; his closing names the
+  cast («Грали: Ада — Ганна, …»), «Від автора і за всіх інших — Клод»
+  and «Записав Гермес, ваш вісник.», a stopped run's note first. Every
+  line is in its speaker's voice, Лілі's included; a pause of 1.5 s at
+  each act's start; no hidden line is ever heard; the owner is the
+  audience, so his «Завіса!», «Стоп» and words are left out.
+- His record of the plays, state/<name>.recordings.json (0600, run keys,
+  times and counts, no text): he watches from his first start with
+  v10.3; a failed read, assembly or upload is tried again in 10 minutes
+  and given up after 3 with one line; a run no actor spoke in, a missing
+  play or an empty Stage are marked without a file. The Agora recording
+  (v5.4) shares its sound and upload steps, unchanged.
+- Code review fixes: the record's since_ms is a watermark at the end of
+  the latest run he marked, so no old play is recorded again once more
+  than 200 keys are kept; an act's pause goes before the game master's
+  narration that opened the act; an error raised in a recording is a
+  counted try, never a retry every minute.
+- The owner's live check: «Останній трамвай» recorded and sent
+  (12 min, 45 lines) — «все працює, запис прийшов».
+
 Version 10.2.0 (2026-12-08)
 ---------------------------
 - Claude the game master (phase v10.2, AGORA-295…301): the owner's
