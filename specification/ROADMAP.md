@@ -107,7 +107,7 @@ deferred backlog items in the code-review docs, new simulations) needs new phase
 | v9.2 | Her checklist: what she plans herself, and what is done (Кіра and Устина) | ✅ completed | `v9.2.0` (2026-11-19) |
 | v10.1 | The Stage: a second room and its eight actors | ✅ completed | `v10.1.0` (2026-12-08) |
 | v10.2 | Claude the game master: a play from «Завіса!» to «КІНЕЦЬ» | ✅ completed | `v10.2.0` (2026-12-08) |
-| v10.3 | The recording of a play | ✅ completed | `v10.3.0` (2026-12-09) |
+| v10.3 | The recording of a play | ✅ completed | `v10.3.0` (2026-12-09) + `v10.3.1` |
 | v10.4 | The first play: written in advance and agreed by the owner | ⏳ planned | — |
 | v10.5 | Hermes the playwright | ⏳ planned | — |
 | v11.1 | The moment and the day: her state and her voice (Кіра and Устина) | ⏳ planned | — |
@@ -4968,7 +4968,7 @@ Design: radio-theatre.md §Claude the game master.
 
 ### v10.3 — The recording of a play
 
-**Status:** ✅ completed — released `v10.3.0` on 2026-12-09 (AGORA-302…304). Deployed first for the owner's live test as `sha-62cdaf9`: «Останній трамвай» played on the Stage and Hermes sent «Сцена — Останній трамвай.ogg» to his room (1 part, 12 min, 45 lines, his opening and closing the only lines spoken, 0 left out) — «все працює, запис прийшов». The review (`v10.3-code-review.md`) fixed three findings: the record's `since_ms` a watermark at the latest marked run's end, so no old play is recorded again past 200 kept keys; an act's pause before the game master's narration that opened the act; an error in a recording a counted try. Two LOW findings stay in the backlog.
+**Status:** ✅ completed — released `v10.3.0` on 2026-12-09 (AGORA-302…304) · patch `v10.3.1` (2026-12-10, the owner's patch to the play: the game master the voice in the background alone, every character under its actor's own name, an actor's line one short sentence, the test play cut to some 5 minutes — his test: 5 min, 16 actor lines, «залишаємо наразі цей формат»; review `v10.3.1-code-review.md`, no HIGH or MEDIUM). Deployed first for the owner's live test as `sha-62cdaf9`: «Останній трамвай» played on the Stage and Hermes sent «Сцена — Останній трамвай.ogg» to his room (1 part, 12 min, 45 lines, his opening and closing the only lines spoken, 0 left out) — «все працює, запис прийшов». The review (`v10.3-code-review.md`) fixed three findings: the record's `since_ms` a watermark at the latest marked run's end, so no old play is recorded again past 200 kept keys; an act's pause before the game master's narration that opened the act; an error in a recording a counted try. Two LOW findings stay in the backlog.
 
 **Goal:** after a play Hermes records it into one audio file in his own room.
 
