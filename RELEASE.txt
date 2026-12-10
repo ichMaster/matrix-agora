@@ -1,3 +1,23 @@
+Version 10.3.1 (2026-12-10)
+---------------------------
+- The game master is the voice in the background alone (the owner,
+  2026-12-09): Клод plays no role and no minor character, names no one
+  and never hands the word on («вам слово»); he moves the plot by each
+  act's events in turn, one at a time, as what happens around them. His
+  line is answered by the next actor in order with no roll, so a
+  narration naming no one never leaves the Stage silent. A play file has
+  no «## Епізодичні» section any more (an unknown section now).
+- Every character carries its actor's own name: the cast line says
+  «Ада — учителька музики на пенсії; …», Hermes's closing «Грали: Ада,
+  Бруно, …» and «Від автора — Клод.».
+- An actor's Stage line is one short sentence, two at most.
+- The test play «Останній трамвай» (private canon) rewritten to some
+  5 minutes: three acts of 3–6 lines, each with the events that must
+  happen in turn, from the dark board to the red puppy.
+- The owner's live check: 5 min, 16 actor lines, recorded and sent —
+  «так залишаємо наразі цей формат на 5 хв». Code review: no HIGH or
+  MEDIUM finding, three LOW notes deferred (v10.3.1-code-review.md).
+
 Version 10.3.0 (2026-12-09)
 ---------------------------
 - The recording of a play (phase v10.3, AGORA-302…304): after a play
